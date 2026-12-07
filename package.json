@@ -1,0 +1,18 @@
+{
+  "name": "inderson-insurance-brokers",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Website en verzendserver van Inderson Insurance Brokers N.V.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "proef": "MAIL_DRY_RUN=1 node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}

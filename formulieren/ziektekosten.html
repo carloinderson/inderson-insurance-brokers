@@ -1,4 +1,5 @@
-<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Aanvraagformulier Ziektekostenverzekering</title></head><body>
+<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Aanvraagformulier Ziektekostenverzekering</title><script src="../assets/verzenden.js"></script>
+</head><body>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -433,7 +434,7 @@ footer.foot{border-top:1px solid var(--line-strong);margin-top:30px;padding-top:
   <div class="done-card">
     <div class="notice ok"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 10.5l2.6 2.6L14.2 7.5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span><b>Uw aanvraag is afgerond.</b> Bewaar uw referentienummer.</span></div>
     <div><div class="hint">Referentienummer</div><div class="refno" id="refno"></div></div>
-    <p style="margin:0">Uw aanvraag is succesvol doorgestuurd naar de backoffice van Self Reliance. U verneemt spoedig van ons.</p>
+    <p style="margin:0">Uw aanvraag is succesvol verzonden naar Inderson Insurance Brokers N.V. U ontvangt een kopie per e-mail en verneemt spoedig van ons.</p>
     <div><button type="button" class="btn small" id="newForm">Nieuw formulier starten</button></div>
   </div>
 </section>
@@ -2269,7 +2270,7 @@ function restore(d){
   });
   syncHA();applyConditions();show(Math.min(d.step||0,6),false);
 }
-function clearDraft(){try{localStorage.removeItem(DRAFT_KEY)}catch(_){}}
+function clearDraft(){clearTimeout(saveT);try{localStorage.removeItem(DRAFT_KEY)}catch(_){}}
 
 /* ---------- Samenvatting ---------- */
 const yes=v=>v==='Ja'?'<span class="yes">Ja</span>':esc(v||'—');
@@ -2300,14 +2301,32 @@ $('#summary').addEventListener('click',e=>{const b=e.target.closest('[data-goto]
 
 /* ---------- Indienen ---------- */
 let REF='',SUBMITTED_AT=null;
-/* Volgnummer per dag. Wordt nu per apparaat bijgehouden; een doorlopende dagtelling over alle aanvragers vraagt een centrale teller op de server. */
-function volgnummer(d){let n=1;try{const k='iib-zkv-volgnummer';const o=JSON.parse(localStorage.getItem(k)||'{}');n=(o.d===d?(+o.n||0):0)+1;localStorage.setItem(k,JSON.stringify({d,n}))}catch(_){}return String(n).padStart(2,'0')}
-function submit(){
+/* Verzending via de eigen server (assets/verzenden.js). Het referentienummer komt van de server;
+   de PDF met handtekeningen en foto's gaat als bijlage mee, een als PDF geüploade bijlage apart. */
+const MAX_MAIL=9*1024*1024;
+let sending=false;
+function setBusy(on){const b=$('#next');sending=on;b.disabled=on;b.textContent=on?'Bezig met verzenden…':'Aanvraag indienen'}
+function sendFail(msg){setBusy(false);
+  const es=$('#errsum');es.hidden=false;es.textContent=(msg||'Verzenden is niet gelukt. Probeer het opnieuw.')+' Lukt het niet, neem dan contact op via WhatsApp (+597) 89 444 22 of info@indersoninsurancebrokers.com.';es.scrollIntoView({block:'center',behavior:'smooth'})}
+async function submit(){
+  if(sending)return;
   for(let i=0;i<7;i++){if(validate(STEPS[i],false).length){show(i);setTimeout(()=>failSum(validate(STEPS[i])),60);return}}
+  $('#errsum').hidden=true;setBusy(true);
+  try{REF=await IIB.ref('ZKV')}catch(e){return sendFail(e.message)}
   SUBMITTED_AT=new Date();
-  const d=todayISO().replace(/-/g,'');
-  REF=`IIB-${d}-ZKV${volgnummer(d)}`;$('#refno').textContent=REF;
-  clearDraft();show(8);
+  let pdf;
+  try{pdf=await buildPDF()}catch(e){console.error(e);return sendFail('De aanvraag kon niet worden opgemaakt. Controleer uw internetverbinding.')}
+  const naam=[S.voornaam,S.naam].filter(Boolean).join(' ')||S.aanvrager||'';
+  const files=[new File([pdf],`${REF} Aanvraag ziektekostenverzekering.pdf`,{type:'application/pdf'})];
+  [['id_doc','Kopie legitimatie'],['sanering','Saneringsbrief']].forEach(([k,t])=>{
+    const f=FILES[k];if(!f||f.jpeg||(k==='sanering'&&S.tand!=='Ja'))return; /* foto's staan al in de PDF */
+    files.push(new File([f.blob],`${REF} ${t}.pdf`,{type:'application/pdf'}))});
+  if(files.reduce((t,f)=>t+f.size,0)>MAX_MAIL)return sendFail('De bijlagen zijn samen groter dan 9 MB. Kies een kleiner bestand.');
+  const D={_subject:`Aanvraag ziektekostenverzekering ${REF} – ${naam}`,_replyto:S.email||'',_cc:S.email||''};
+  const seen=new Set();
+  csvRows().forEach(([k,v])=>{k=String(k).trim();if(!k||seen.has(k))return;seen.add(k);D[k]=v==null||v===''?'—':v});
+  try{await IIB.send('ZKV',D,files)}catch(e){console.error(e);return sendFail(e.message)}
+  setBusy(false);$('#refno').textContent=REF;clearDraft();show(8);
 }
 $('#newForm').addEventListener('click',()=>{location.reload()});
 

@@ -165,6 +165,7 @@ footer .wrap{padding-bottom:32px;display:grid;gap:18px}
   .followup{background:#fff}
 }
 </style>
+<script src="../assets/verzenden.js"></script>
 </head>
 <body>
 <div class="topbar"></div>
@@ -187,7 +188,7 @@ footer .wrap{padding-bottom:32px;display:grid;gap:18px}
   <div class="wrap">
     <div class="eyebrow">Veilig op reis</div>
     <h1>Aanvraagformulier Reisverzekering</h1>
-    <p>Vul dit formulier volledig en naar waarheid in. Uw aanvraag wordt direct digitaal ingediend bij Self Reliance; iedere verzekerde ontvangt een kopie per e-mail.</p>
+    <p>Vul dit formulier volledig en naar waarheid in. Uw aanvraag wordt direct digitaal ingediend bij Inderson Insurance Brokers N.V.; iedere verzekerde ontvangt een kopie per e-mail.</p>
     <div class="chips"><span>⏱ Ca. 10 minuten</span><span>👥 Tot 5 verzekerden</span><span>✈ Tot 3 reizen</span></div>
   </div>
 </div>
@@ -209,7 +210,7 @@ footer .wrap{padding-bottom:32px;display:grid;gap:18px}
     <div class="okbar">✓ <b>Uw aanvraag is afgerond.</b> Bewaar uw referentienummer.</div>
     <div class="lbl2">Referentienummer</div>
     <div class="ref" id="doneRef"></div>
-    <p style="margin:0 0 16px">Uw aanvraag is succesvol doorgestuurd naar de backoffice van Self Reliance. U verneemt spoedig van ons.</p>
+    <p style="margin:0 0 16px">Uw aanvraag is succesvol verzonden naar Inderson Insurance Brokers N.V. U verneemt spoedig van ons.</p>
     <button type="button" class="btn btn-sec" id="newForm">Nieuw formulier starten</button>
   </div>
 
@@ -315,8 +316,7 @@ footer .wrap{padding-bottom:32px;display:grid;gap:18px}
 
 <script>
 /* ===== Instellingen ===== */
-const RECIPIENT = "veilig-op-reis@self-reliance.sr";
-const ENDPOINT  = "https://formsubmit.co/ajax/" + RECIPIENT;
+const MAIL_CC = "info@inderson.sr";
 const MAX_INSURED = 5, MAX_TRIPS = 3;
 
 /* ===== PZS Huisartsen Collectief – versie 2610-01 d.d. 07-10-2026 (218) =====
@@ -737,10 +737,8 @@ function validate(){
 
 /* ===== Verzamelen & verzenden ===== */
 /* Referentienummer IIB-JJJJMMDD-RVnn. Het volgnummer wordt per apparaat bijgehouden; een doorlopende dagtelling over alle aanvragers vraagt een centrale teller op de server. */
-const SEQ_KEY="iib-rv-volgnummer";
-function nextSeq(d){let n=1;try{const o=JSON.parse(localStorage.getItem(SEQ_KEY)||"{}");n=(o.d===d?(+o.n||0):0)+1;}catch(_){}return n;}
-function commitSeq(d,n){try{localStorage.setItem(SEQ_KEY,JSON.stringify({d,n}));}catch(_){}}
-function makeRef(){const d=todayISO().replace(/-/g,"");const n=nextSeq(d);return {ref:`IIB-${d}-RV${String(n).padStart(2,"0")}`,d,n};}
+/* Het referentienummer komt van de server: doorlopende dagtelling over alle aanvragers. */
+async function makeRef(){return {ref:await IIB.ref("RV")};}
 function collect(ref){
   const D={}, add=(k,v)=>{D[k]=v&&String(v).trim()?v:"—";};
   const now=new Date();
@@ -779,7 +777,7 @@ function collect(ref){
   const emails=[...new Set($$("#insured .sub").map(s=>val(`vz${s.dataset.uid}_email`)).filter(Boolean))];
   const first=$$("#insured .sub")[0].dataset.uid;
   D._subject=`Aanvraag reisverzekering ${ref} – ${val(`vz${first}_voornamen`)} ${val(`vz${first}_naam`)}`;
-  D._cc=emails.join(","); D._replyto=emails[0]||""; D._template="table"; D._captcha="false"; D._honey=val("_honey");
+  D._cc=[MAIL_CC,...emails].join(","); D._replyto=emails[0]||""; D._honey=val("_honey");
   return {D,emails};
 }
 
@@ -793,20 +791,18 @@ $("#form").addEventListener("submit",async e=>{
     return;
   }
   if(val("_honey"))return;
-  const R=makeRef(), ref=R.ref, {D,emails}=collect(ref), btn=$("#submitBtn");
+  const btn=$("#submitBtn");
   btn.disabled=true; btn.innerHTML='<span class="spin"></span> Bezig met verzenden…';
   try{
-    const res=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(D)});
-    const j=await res.json().catch(()=>({}));
-    if(!res.ok||String(j.success)!=="true")throw new Error(j.message||"Verzenden mislukt");
-    commitSeq(R.d,R.n);
+    const {ref}=await makeRef(), {D}=collect(ref);
+    await IIB.send("RV",D);
     $("#doneRef").textContent=ref;
     $("#form").style.display="none"; $("nav.steps").style.display="none"; $(".notice").style.display="none";
     $("#done").style.display="block";
     window.scrollTo({top:0});
   }catch(err){
     btn.disabled=false; btn.textContent="Aanvraag indienen →";
-    toast("Verzenden is niet gelukt. Controleer uw internetverbinding en probeer het opnieuw.");
+    toast(err&&err.message?err.message:"Verzenden is niet gelukt. Probeer het opnieuw.");
     console.error(err);
   }
 });

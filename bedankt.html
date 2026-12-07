@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Aanvraag verzonden – Inderson Insurance Brokers N.V.</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#EEF3F8;color:#0d1b2a;font:17px/1.6 system-ui,sans-serif;padding:24px}
+main{max-width:520px;background:#fff;border:1px solid #d6e0ea;border-radius:20px;padding:32px;text-align:center}
+h1{font-size:26px;color:#012A4F;margin:0 0 10px}
+a{display:inline-block;margin-top:14px;background:#012A4F;color:#fff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:999px}
+</style>
+</head>
+<body>
+<main>
+ <h1>Uw aanvraag is verzonden</h1>
+ <p>Uw aanvraag is succesvol verzonden naar Inderson Insurance Brokers N.V. U verneemt spoedig van ons.</p>
+ <a href="index.html">Terug naar de website</a>
+</main>
+<script>
+/* Meldt aan de website dat de verzending is gelukt (deze pagina opent na het versturen in een onzichtbaar venster). */
+try{if(window.parent&&window.parent!==window)window.parent.postMessage({iib:'verzonden'},location.origin)}catch(e){}
+</script>
+</body>
+</html>

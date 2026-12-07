@@ -521,7 +521,7 @@ dialog.full iframe{flex:1;width:100%;border:0;background:#f3f5f8}
   <button class="x" data-close aria-label="Sluiten">×</button>
   <p class="eyebrow">Aanvraag</p>
   <h2 id="wamTitle">WAM-verzekering</h2>
-  <form id="wamForm" method="POST" enctype="multipart/form-data" target="wamSink" novalidate>
+  <form id="wamForm" novalidate>
    <p class="fine">Vul uw gegevens in en voeg een foto van uw verzekeringsbewijs en uw nummerbewijs toe. Velden met een <i style="font-style:normal;color:var(--err)">*</i> zijn verplicht.</p>
    <input class="hp" type="text" name="_honey" id="wam_honey" tabindex="-1" autocomplete="off" aria-hidden="true">
    <label for="wam_naam"><span>Naam <i>*</i></span><input id="wam_naam" name="Naam" required autocomplete="name"><span class="msg"></span></label>
@@ -548,7 +548,6 @@ dialog.full iframe{flex:1;width:100%;border:0;background:#f3f5f8}
   </div>
  </div>
 </dialog>
-<iframe name="wamSink" id="wamSink" title="Verzending" hidden></iframe>
 
 <!-- Goederentransport, Geldtransport, Bestuurdersaansprakelijkheid -->
 <dialog id="conDlg" aria-labelledby="conTitle">
@@ -607,10 +606,10 @@ dialog.full iframe{flex:1;width:100%;border:0;background:#f3f5f8}
  <button class="btn b-navy" id="cookieOk">Begrepen</button>
 </div>
 
+<script src="assets/verzenden.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const MAIL_TO='info@indersoninsurancebrokers.com',MAIL_CC='info@inderson.sr';
 const formDlg=$('#formDlg'),wamDlg=$('#wamDlg'),conDlg=$('#conDlg'),legalDlg=$('#legalDlg');
 const dialogs=[formDlg,wamDlg,conDlg,legalDlg];
 const anyOpen=()=>dialogs.some(d=>d.open);
@@ -675,7 +674,7 @@ formDlg.addEventListener('cancel',e=>e.preventDefault());
 $$('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
 [wamDlg,conDlg,legalDlg].forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));
 function route(){const h=location.hash.slice(1);if(FORMS[h]||h==='wam'||CONTACT[h]||LEGAL.includes(h))openKey(h)}
-addEventListener('hashchange',route);route();
+addEventListener('hashchange',route); /* eerste route() staat onderaan, als alle formulieren klaar zijn */
 
 /* ===== Controle van invoer ===== */
 function check(form){
@@ -691,7 +690,7 @@ function check(form){
  if(first)first.focus();return !first;
 }
 document.addEventListener('input',e=>{const b=e.target.closest&&(e.target.closest('.lbl')||e.target.closest('label'));if(b&&b.classList.contains('bad')){b.classList.remove('bad');const m=b.querySelector('.msg');if(m)m.textContent=''}});
-const failTxt='Verzenden is niet gelukt. Controleer uw internetverbinding en probeer het opnieuw, of stuur ons een bericht via WhatsApp (+597) 89 444 22 of info@indersoninsurancebrokers.com.';
+const errTxt=x=>((x&&x.message)||'Verzenden is niet gelukt. Probeer het opnieuw.')+' Lukt het niet, stuur ons dan een bericht via WhatsApp (+597) 89 444 22 of mail naar info@indersoninsurancebrokers.com.';
 
 /* ===== Contactformulier (goederen, geld, bestuurders) ===== */
 const conForm=$('#conForm');let conProduct='';
@@ -702,25 +701,19 @@ conForm.addEventListener('submit',async e=>{
  const mail=$('#con_email').value.trim(),naam=$('#con_naam').value.trim(),btn=$('#conBtn');
  const D={'Onderwerp':'Contactverzoek '+conProduct,'Naam':naam,'Adres':$('#con_adres').value.trim(),'Telefoonnummer':$('#con_tel').value.trim(),'E-mail':mail,
   'Ingediend op':new Date().toLocaleString('nl-NL',{dateStyle:'long',timeStyle:'short'}),
-  _subject:'Contactverzoek '+conProduct+' – '+naam,_cc:[MAIL_CC,mail].join(','),_replyto:mail,_template:'table',_captcha:'false',_honey:''};
+  _subject:'Contactverzoek '+conProduct+' – '+naam,_cc:mail,_replyto:mail};
  btn.disabled=true;btn.textContent='Bezig met verzenden…';
  try{
-  const r=await fetch('https://formsubmit.co/ajax/'+MAIL_TO,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(D)});
-  const j=await r.json().catch(()=>({}));
-  if(!r.ok||String(j.success)!=='true')throw new Error(j.message||'mislukt');
+  await IIB.send('CON',D);
   conForm.hidden=true;$('#conOk').hidden=false;
- }catch(x){$('#conErr').textContent=failTxt;$('#conErr').hidden=false;console.error(x)}
+ }catch(x){$('#conErr').textContent=errTxt(x);$('#conErr').hidden=false;console.error(x)}
  btn.disabled=false;btn.textContent='Versturen →';
 });
 
 /* ===== WAM-aanvraag met twee foto's =====
-   De foto's gaan als bijlage mee. Dat kan bij de verzenddienst alleen met een gewone formulierverzending;
-   die loopt via een onzichtbaar venster, waarna bedankt.html de verzending bevestigt. */
-const wamForm=$('#wamForm'),wamBtn=$('#wamBtn');let wamWait=null,wamRefNow=null;
-const SEQ='iib-wam-volgnummer';
-const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10).replace(/-/g,'')};
-function nextSeq(d){let n=1;try{const o=JSON.parse(localStorage.getItem(SEQ)||'{}');n=(o.d===d?(+o.n||0):0)+1}catch(e){}return n}
-function resetWam(){wamForm.reset();wamForm.hidden=false;$('#wamOk').hidden=true;$('#wamErr').hidden=true;clearTimeout(wamWait);wamBtn.disabled=false;wamBtn.textContent='Aanvraag indienen →';
+   Verzending via de eigen server (assets/verzenden.js); de foto's gaan als bijlage mee. */
+const wamForm=$('#wamForm'),wamBtn=$('#wamBtn');let wamBusy=false;
+function resetWam(){wamForm.reset();wamForm.hidden=false;$('#wamOk').hidden=true;$('#wamErr').hidden=true;wamBusy=false;wamBtn.disabled=false;wamBtn.textContent='Aanvraag indienen →';
  wamForm.querySelectorAll('.bad').forEach(b=>b.classList.remove('bad'));wamForm.querySelectorAll('.msg').forEach(m=>m.textContent='');
  wamForm.querySelectorAll('.drop').forEach(d=>{d.querySelector('.fn').textContent='Foto kiezen of maken';d.querySelector('small').textContent='JPG, PNG of PDF';d.querySelector('.th').style.backgroundImage='';d.querySelector('.th svg').style.display=''})}
 const kb=n=>n>1048576?(n/1048576).toFixed(1).replace('.',',')+' MB':Math.max(1,Math.round(n/1024))+' kB';
@@ -743,26 +736,21 @@ wamForm.querySelectorAll('input[type=file]').forEach(inp=>inp.addEventListener('
  if(/^image\//.test(f.type)){th.style.backgroundImage='url('+URL.createObjectURL(f)+')';th.querySelector('svg').style.display='none'}else{th.style.backgroundImage='';th.querySelector('svg').style.display=''}
  const b=inp.closest('.lbl');b.classList.remove('bad');b.querySelector('.msg').textContent='';
 }));
-wamForm.addEventListener('submit',e=>{
- $('#wamErr').hidden=true;
- if(!check(wamForm)||$('#wam_honey').value){e.preventDefault();return}
- const total=[...wamForm.querySelectorAll('input[type=file]')].reduce((s,i)=>s+(i.files[0]?i.files[0].size:0),0);
- if(total>9*1048576){e.preventDefault();$('#wamErr').textContent='De twee bestanden zijn samen groter dan 9 MB. Kies kleinere foto\'s en probeer het opnieuw.';$('#wamErr').hidden=false;return}
- const d=today(),n=nextSeq(d),ref='IIB-'+d+'-WAM'+String(n).padStart(2,'0'),mail=$('#wam_email').value.trim();
- wamRefNow={ref,d,n};
- wamForm.querySelectorAll('input[data-x]').forEach(i=>i.remove());
- const add=(k,v)=>{const i=document.createElement('input');i.type='hidden';i.name=k;i.value=v;i.dataset.x='1';wamForm.prepend(i)};
- add('_next',new URL('bedankt.html',location.href).href);add('_captcha','false');add('_template','table');add('_replyto',mail);
- add('_cc',[MAIL_CC,mail].join(','));add('_subject','Aanvraag WAM-verzekering '+ref+' – '+$('#wam_naam').value.trim());
- add('Ingediend op',new Date().toLocaleString('nl-NL',{dateStyle:'long',timeStyle:'short'}));add('Referentienummer',ref);
- wamForm.action='https://formsubmit.co/'+MAIL_TO;
- wamBtn.disabled=true;wamBtn.textContent='Bezig met verzenden…';
- clearTimeout(wamWait);wamWait=setTimeout(()=>{wamBtn.disabled=false;wamBtn.textContent='Aanvraag indienen →';$('#wamErr').textContent='Wij hebben geen bevestiging van de verzending ontvangen. '+failTxt.replace('Verzenden is niet gelukt. ','');$('#wamErr').hidden=false},30000);
-});
-addEventListener('message',e=>{
- if(e.origin!==location.origin||!e.data||e.data.iib!=='verzonden'||!wamRefNow)return;
- clearTimeout(wamWait);try{localStorage.setItem(SEQ,JSON.stringify({d:wamRefNow.d,n:wamRefNow.n}))}catch(x){}
- $('#wamRef').textContent=wamRefNow.ref;wamRefNow=null;wamForm.hidden=true;$('#wamOk').hidden=false;
+wamForm.addEventListener('submit',async e=>{
+ e.preventDefault();$('#wamErr').hidden=true;
+ if(wamBusy||!check(wamForm)||$('#wam_honey').value)return;
+ const files=[...wamForm.querySelectorAll('input[type=file]')].map(i=>i.files[0]).filter(Boolean);
+ if(files.reduce((s,f)=>s+f.size,0)>9*1048576){$('#wamErr').textContent='De twee bestanden zijn samen groter dan 9 MB. Kies kleinere foto\'s en probeer het opnieuw.';$('#wamErr').hidden=false;return}
+ wamBusy=true;wamBtn.disabled=true;wamBtn.textContent='Bezig met verzenden…';
+ try{
+  const ref=await IIB.ref('WAM'),mail=$('#wam_email').value.trim(),naam=$('#wam_naam').value.trim();
+  const named=files.map((f,i)=>new File([f],ref+' '+['Verzekeringsbewijs','Nummerbewijs'][i]+(f.name.match(/\.[^.]+$/)||[''])[0],{type:f.type}));
+  await IIB.send('WAM',{'Referentienummer':ref,'Ingediend op':new Date().toLocaleString('nl-NL',{dateStyle:'long',timeStyle:'short'}),
+   'Naam':naam,'Adres':$('#wam_adres').value.trim(),'Telefoonnummer':$('#wam_tel').value.trim(),'E-mail':mail,
+   _subject:'Aanvraag WAM-verzekering '+ref+' – '+naam,_replyto:mail,_cc:mail},named);
+  $('#wamRef').textContent=ref;wamForm.hidden=true;$('#wamOk').hidden=false;
+ }catch(x){console.error(x);$('#wamErr').textContent=errTxt(x);$('#wamErr').hidden=false}
+ wamBusy=false;wamBtn.disabled=false;wamBtn.textContent='Aanvraag indienen →';
 });
 
 /* ===== Menu en cookiemelding ===== */
@@ -772,6 +760,7 @@ nav.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{nav.classLi
 let seen=false;try{seen=localStorage.getItem('iib-cookie')==='1'}catch(e){}
 if(!seen)$('#cookie').classList.add('show');
 $('#cookieOk').addEventListener('click',()=>{$('#cookie').classList.remove('show');try{localStorage.setItem('iib-cookie','1')}catch(e){}});
+route(); /* directe link zoals /#wam of /#goederentransport */
 }
 </script>
 </body>

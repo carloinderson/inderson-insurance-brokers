@@ -1,22 +1,18 @@
 # Render Blueprint: website + verzendserver van Inderson Insurance Brokers N.V.
 services:
   - type: web
-    name: inderson-insurance-brokers
+    name: inderson-insurance-brokers-web
     runtime: node
-    plan: starter            # niet 'free': die valt na 15 minuten stil
-    region: oregon
+    plan: free               # gratis: valt na 15 minuten zonder bezoekers in slaap (eerste bezoeker wacht ~1 minuut)
+    region: virginia         # dichtst bij Suriname
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /api/status
-    disk:
-      name: data
-      mountPath: /var/data   # bewaart de teller van de referentienummers
-      sizeGB: 1
     envVars:
       - key: NODE_VERSION
         value: "22"
-      - key: DATA_DIR
-        value: /var/data
+      - key: REF_MODE
+        value: tijd          # geen schijf op het gratis abonnement: referenties op tijdstip, bv. IIB-20261207-BRA-143205
       - key: MAIL_FROM
         value: "Inderson Insurance Brokers N.V. <aanvragen@indersoninsurancebrokers.com>"
       - key: MAIL_TO

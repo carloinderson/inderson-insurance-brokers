@@ -25,15 +25,17 @@ Gratis: 3.000 e-mails per maand, maximaal 100 per dag. Elke aanvraag kost 2 e-ma
 
 De huidige site op Render is een *Static Site*. Die kan geen server draaien, dus er komt een *Web Service* bij.
 
-1. Render-dashboard → **New → Blueprint** → kies de repository `inderson-insurance-brokers`. Render leest `render.yaml` en maakt de service met een schijf van 1 GB.
-   (Of handmatig: **New → Web Service**, Build `npm ci`, Start `npm start`, plan *Starter*, en onder **Disks** een schijf op `/var/data`.)
+1. Render-dashboard → **New → Blueprint** → kies de repository `inderson-insurance-brokers`. Render leest `render.yaml` en maakt een gratis Web Service (plan *Free*).
+   (Of handmatig: **New → Web Service**, Build `npm ci`, Start `npm start`, plan *Free*, en zet `REF_MODE` op `tijd`.)
 2. Vul bij **Environment** de waarde van `RESEND_API_KEY` in.
 3. Na het deployen: open `https://<uw-service>.onrender.com/api/status`. Daar moet `"mail":"resend"` staan.
 4. Koppel het domein: **Settings → Custom Domains** → voeg `www.indersoninsurancebrokers.com` (en eventueel `indersoninsurancebrokers.com`) toe en zet het DNS-record dat Render toont bij de domeinbeheerder. Daarmee gaan ook de websitelinks op de site en in de formulieren werken; die wijzen nu nog naar een domein dat niet reageert.
    **Let op:** wijzig alleen het record voor de website. De MX-records (`mail.dstn.com`) moeten blijven staan, anders komt er geen e-mail meer binnen op info@indersoninsurancebrokers.com.
 5. Verwijder daarna de oude Static Site.
 
-Kosten: Starter ongeveer $7 per maand, schijf ongeveer $0,25 per maand.
+Kosten: gratis. Nadeel van het gratis plan: na 15 minuten zonder bezoekers valt de server in slaap. De eerste bezoeker daarna wacht ongeveer een minuut tot de site er is. Aanvragen gaan niet verloren.
+Het gratis plan heeft geen schijf. Daarom bevatten referentienummers de tijd (`IIB-20261207-BRA-143005`) in plaats van een doorlopende teller (`IIB-20261207-BRA001`).
+Later overstappen naar *Starter* (ongeveer $7 per maand): zet in `render.yaml` `plan: starter`, voeg een schijf op `/var/data` toe, zet `DATA_DIR=/var/data` en haal `REF_MODE` weg.
 
 ### 3. Testen
 
@@ -47,6 +49,7 @@ Dien op de live site één aanvraag in met uw eigen e-mailadres, bijvoorbeeld vi
 | `MAIL_FROM` | afzender; moet op het geverifieerde domein staan | `Inderson Insurance Brokers N.V. <aanvragen@indersoninsurancebrokers.com>` |
 | `MAIL_TO` | ontvanger(s) van aanvragen, komma-gescheiden | `info@indersoninsurancebrokers.com` |
 | `MAIL_CC` | kopie-ontvanger(s) | `info@inderson.sr` |
+| `REF_MODE` | `teller` = doorlopend nummer (heeft een schijf nodig), `tijd` = tijd in het nummer (gratis plan) | `teller` |
 | `DATA_DIR` | map voor de teller van referentienummers | `./data` |
 | `MAIL_DRY_RUN` | `1` = geen echte e-mail; mails komen in `DATA_DIR/outbox` | `0` |
 

@@ -22,6 +22,8 @@ const CFG = {
   dryRun: env('MAIL_DRY_RUN') === '1',
   dataDir: path.resolve(ROOT, env('DATA_DIR', 'data')),
   timeZone: env('TZ_KANTOOR', 'America/Paramaribo'),
+  /* 'teller' = doorlopend per dag (vraagt een vaste schijf); 'tijd' = op tijdstip (voor het gratis abonnement zonder schijf) */
+  refMode: env('REF_MODE', 'teller') === 'tijd' ? 'tijd' : 'teller',
 };
 
 const FORMS = {
@@ -40,12 +42,21 @@ if (!CFG.resendKey && !CFG.dryRun) console.warn('LET OP: RESEND_API_KEY ontbreek
 const COUNTER_FILE = path.join(CFG.dataDir, 'teller.json');
 let counter = {};
 try { counter = JSON.parse(fs.readFileSync(COUNTER_FILE, 'utf8')); } catch { counter = {}; }
-function today() {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: CFG.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+function nowParts() {
+  return Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: CFG.timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
     .formatToParts(new Date()).map(x => [x.type, x.value]));
-  return `${p.year}${p.month}${p.day}`;
 }
+function today() { const p = nowParts(); return `${p.year}${p.month}${p.day}`; }
+const recentRefs = new Map(); /* tijd-modus: voorkomt twee gelijke nummers in dezelfde seconde */
 function nextRef(code) {
+  if (CFG.refMode === 'tijd') {
+    const p = nowParts();
+    const base = `IIB-${p.year}${p.month}${p.day}-${code}-${p.hour}${p.minute}${p.second}`;
+    const k = (recentRefs.get(base) || 0) + 1;
+    recentRefs.set(base, k);
+    if (recentRefs.size > 500) recentRefs.delete(recentRefs.keys().next().value);
+    return k === 1 ? base : `${base}-${k}`;
+  }
   const d = today();
   if (counter.d !== d) counter = { d, n: {} };
   const n = (counter.n[code] || 0) + 1;
@@ -136,7 +147,7 @@ app.post('/api/aanvraag', express.json({ limit: '16mb' }), async (req, res) => {
   if (b.honey) return res.json({ ok: true, ref: '' }); /* spam-robot: stil negeren */
 
   let ref = oneLine(b.ref, 40);
-  if (ref && !/^(IIB-\d{8}-[A-Z]{2,4}\d{2,4}|SOR-\d{6}-\d{6})$/.test(ref)) return fail(400, 'Ongeldig referentienummer.');
+  if (ref && !/^(IIB-\d{8}-[A-Z]{2,4}(\d{2,4}|-\d{6}(-\d{1,2})?)|SOR-\d{6}-\d{6})$/.test(ref)) return fail(400, 'Ongeldig referentienummer.');
 
   if (!Array.isArray(b.fields) || !b.fields.length || b.fields.length > 800) return fail(400, 'De aanvraag bevat geen gegevens.');
   const fields = b.fields.map(f => [oneLine(Array.isArray(f) ? f[0] : '', 200), String(Array.isArray(f) ? f[1] ?? '' : '').slice(0, 8000)]).filter(f => f[0]);
@@ -189,4 +200,4 @@ app.get(['/', '/index.html'], (req, res) => res.sendFile(path.join(ROOT, 'index.
 app.get('/bedankt.html', (req, res) => res.sendFile(path.join(ROOT, 'bedankt.html')));
 app.use((req, res) => res.status(404).type('text').send('Niet gevonden'));
 
-app.listen(CFG.port, () => console.log(`Inderson-website draait op poort ${CFG.port} (e-mail: ${CFG.dryRun ? 'proefmodus' : CFG.resendKey ? 'Resend' : 'NIET INGESTELD'})`));
+app.listen(CFG.port, () => console.log(`Inderson-website draait op poort ${CFG.port} (e-mail: ${CFG.dryRun ? 'proefmodus' : CFG.resendKey ? 'Resend' : 'NIET INGESTELD'}, referenties: ${CFG.refMode})`));

@@ -4,7 +4,7 @@ services:
     name: inderson-insurance-brokers-web
     runtime: node
     plan: starter            # productie: blijft actief en ondersteunt een persistente versleutelde schijf
-    region: virginia         # dichtst bij Suriname
+    region: oregon           # moet gelijk zijn aan de database voor de interne Render-verbinding
     buildCommand: npm install --omit=dev
     startCommand: npm start
     healthCheckPath: /api/status
@@ -41,5 +41,6 @@ services:
 databases:
   - name: inderson-database
     plan: basic-256mb
+    region: oregon
     databaseName: inderson
     user: inderson_app

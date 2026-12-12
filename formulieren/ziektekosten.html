@@ -1,4 +1,5 @@
-<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Aanvraagformulier Ziektekostenverzekering</title></head><body>
+<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Aanvraagformulier Ziektekostenverzekering</title><script src="../assets/verzenden.js"></script>
+</head><body>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -426,6 +427,7 @@ footer.foot{border-top:1px solid var(--line-strong);margin-top:30px;padding-top:
 <section class="step" data-step="7" data-title="Controleren" hidden>
   <div class="step-head"><div class="eyebrow">Controle</div><h2>Controleer uw aanvraag</h2><p>Kijk alles nog één keer na. Met “Wijzigen” gaat u terug naar die stap.</p></div>
   <div id="summary"></div>
+  <div data-iib-wa-consent></div>
 </section>
 
 <!-- BEVESTIGING -->
@@ -2300,26 +2302,19 @@ $('#summary').addEventListener('click',e=>{const b=e.target.closest('[data-goto]
 
 /* ---------- Indienen ---------- */
 let REF='',SUBMITTED_AT=null;
-/* Het volgnummer wordt pas vastgelegd als de verzending gelukt is (per apparaat). */
-const SEQ_KEY='iib-zkv-volgnummer';
-function nextSeq(d){let n=1;try{const o=JSON.parse(localStorage.getItem(SEQ_KEY)||'{}');n=(o.d===d?(+o.n||0):0)+1}catch(_){}return n}
-function commitSeq(d,n){try{localStorage.setItem(SEQ_KEY,JSON.stringify({d,n}))}catch(_){}}
-
-/* Verzending per e-mail via FormSubmit. Bijlagen (de PDF met handtekeningen en foto's) kunnen alleen mee
-   met een gewone formulierverzending; die loopt via een onzichtbaar venster, waarna bedankt.html de verzending bevestigt. */
-const MAIL_TO='info@indersoninsurancebrokers.com',MAIL_CC='info@inderson.sr';
+/* Verzending via de eigen server (assets/verzenden.js). Het referentienummer komt van de server;
+   de PDF met handtekeningen en foto's gaat als bijlage mee, een als PDF geüploade bijlage apart. */
 const MAX_MAIL=9*1024*1024;
-let sending=false,sendWait=null,pending=null;
+let sending=false;
 function setBusy(on){const b=$('#next');sending=on;b.disabled=on;b.textContent=on?'Bezig met verzenden…':'Aanvraag indienen'}
-function sendFail(msg){clearTimeout(sendWait);pending=null;setBusy(false);
+function sendFail(msg){setBusy(false);
   const es=$('#errsum');es.hidden=false;es.textContent=(msg||'Verzenden is niet gelukt. Probeer het opnieuw.')+' Lukt het niet, neem dan contact op via WhatsApp (+597) 89 444 22 of info@indersoninsurancebrokers.com.';es.scrollIntoView({block:'center',behavior:'smooth'})}
 async function submit(){
   if(sending)return;
   for(let i=0;i<7;i++){if(validate(STEPS[i],false).length){show(i);setTimeout(()=>failSum(validate(STEPS[i])),60);return}}
   $('#errsum').hidden=true;setBusy(true);
+  try{REF=await IIB.ref('ZKV')}catch(e){return sendFail(e.message)}
   SUBMITTED_AT=new Date();
-  const d=todayISO().replace(/-/g,''),n=nextSeq(d);
-  REF=`IIB-${d}-ZKV${String(n).padStart(2,'0')}`;
   let pdf;
   try{pdf=await buildPDF()}catch(e){console.error(e);return sendFail('De aanvraag kon niet worden opgemaakt. Controleer uw internetverbinding.')}
   const naam=[S.voornaam,S.naam].filter(Boolean).join(' ')||S.aanvrager||'';
@@ -2328,30 +2323,12 @@ async function submit(){
     const f=FILES[k];if(!f||f.jpeg||(k==='sanering'&&S.tand!=='Ja'))return; /* foto's staan al in de PDF */
     files.push(new File([f.blob],`${REF} ${t}.pdf`,{type:'application/pdf'}))});
   if(files.reduce((t,f)=>t+f.size,0)>MAX_MAIL)return sendFail('De bijlagen zijn samen groter dan 9 MB. Kies een kleiner bestand.');
-
-  let sink=$('#mailSink');
-  if(!sink){sink=document.createElement('iframe');sink.name='mailSink';sink.id='mailSink';sink.title='Verzending';sink.hidden=true;document.body.appendChild(sink)}
-  const mf=document.createElement('form');mf.method='POST';mf.enctype='multipart/form-data';mf.target='mailSink';mf.hidden=true;
-  mf.action='https://formsubmit.co/'+MAIL_TO;
-  const add=(k,v)=>{const i=document.createElement('input');i.type='hidden';i.name=k;i.value=v==null||v===''?'—':String(v);mf.appendChild(i)};
-  add('_subject',`Aanvraag ziektekostenverzekering ${REF} – ${naam}`);
-  add('_cc',[MAIL_CC,S.email].filter(Boolean).join(','));add('_replyto',S.email||'');
-  add('_template','table');add('_captcha','false');add('_next',new URL('../bedankt.html',location.href).href);
+  const D={_subject:`Aanvraag ziektekostenverzekering ${REF} – ${naam}`,_replyto:S.email||'',_cc:S.email||''};
   const seen=new Set();
-  csvRows().forEach(([k,v])=>{k=String(k).trim().replace(/[\[\]]/g,'');if(!k||seen.has(k))return;seen.add(k);add(k,v)});
-  files.forEach((f,i)=>{const inp=document.createElement('input');inp.type='file';inp.name='attachment'+(i?i+1:'');
-    try{const dt=new DataTransfer();dt.items.add(f);inp.files=dt.files}catch(_){}mf.appendChild(inp)});
-  if([...mf.querySelectorAll('input[type=file]')].some(i=>!i.files.length)){mf.remove();return sendFail('Uw browser kan de bijlagen niet meesturen. Gebruik een recente versie van Chrome, Safari, Edge of Firefox.')}
-  document.body.appendChild(mf);
-  pending={d,n};
-  clearTimeout(sendWait);sendWait=setTimeout(()=>sendFail('Wij hebben geen bevestiging van de verzending ontvangen.'),45000);
-  mf.submit();mf.remove();
+  csvRows().forEach(([k,v])=>{k=String(k).trim();if(!k||seen.has(k))return;seen.add(k);D[k]=v==null||v===''?'—':v});
+  try{await IIB.send('ZKV',D,files)}catch(e){console.error(e);return sendFail(e.message)}
+  setBusy(false);$('#refno').textContent=REF;clearDraft();show(8);
 }
-addEventListener('message',e=>{
-  if(e.origin!==location.origin||!e.data||e.data.iib!=='verzonden'||!pending)return;
-  clearTimeout(sendWait);commitSeq(pending.d,pending.n);pending=null;setBusy(false);
-  $('#refno').textContent=REF;clearDraft();show(8);
-});
 $('#newForm').addEventListener('click',()=>{location.reload()});
 
 /* ---------- Downloads ---------- */

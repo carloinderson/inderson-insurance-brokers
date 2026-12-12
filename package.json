@@ -2,13 +2,13 @@
   "name": "inderson-insurance-brokers",
   "version": "1.0.0",
   "private": true,
-  "description": "Website en verzendserver van Inderson Insurance Brokers N.V.",
+  "description": "Website, aanvraagdatabase en beheerportaal van Inderson Insurance Brokers N.V.",
   "type": "module",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "proef": "set MAIL_DRY_RUN=1&& node server.js",
-    "check": "node --check server.js && node --check src/db.js && node --check src/auth.js && node --check src/whatsapp.js"
+    "check": "node --check server.js && node --check src/db.js && node --check src/auth.js && node --check src/whatsapp.js && node --check beheer/app.js && node --check assets/verzenden.js"
   },
   "engines": {
     "node": ">=20"

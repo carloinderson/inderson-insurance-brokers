@@ -1,7 +1,64 @@
-<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inderson beheer</title><link rel="stylesheet" href="styles.css"></head>
-<body><header><img src="/assets/logo-white.png" alt="Inderson"><div><b>Beheerportaal</b><small id="who"></small></div><button id="logout" hidden>Afmelden</button></header>
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Beheerportaal – Inderson Insurance Brokers N.V.</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+ <img src="/assets/logo-white.png" alt="Inderson Insurance Brokers N.V.">
+ <div><b>Beheerportaal</b><small id="who">Inderson Insurance Brokers N.V.</small></div>
+ <button id="logout" hidden>Afmelden</button>
+</header>
 <main>
- <section id="login" class="card narrow"><h1>Veilig aanmelden</h1><p>Gebruik het geregistreerde e-mailadres. U ontvangt een eenmalige code.</p><form id="emailForm"><label>E-mailadres<input id="email" type="email" value="info@indersoninsurancebrokers.com" required autocomplete="email"></label><button>Code aanvragen</button></form><form id="codeForm" hidden><label>Beveiligingscode<input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code"></label><button>Aanmelden</button></form><p id="loginMsg" class="msg"></p></section>
- <section id="dashboard" hidden><div class="toolbar"><div><h1>Aanvragen</h1><p>Alle websiteaanvragen op één plaats.</p></div><input id="search" type="search" placeholder="Zoek naam, referentie, e-mail…"><select id="filter"><option value="">Alle statussen</option><option value="nieuw">Nieuw</option><option value="in_behandeling">In behandeling</option><option value="wacht_op_klant">Wacht op klant</option><option value="doorgestuurd">Doorgestuurd</option><option value="afgerond">Afgerond</option><option value="afgewezen">Afgewezen</option></select></div><div id="list" class="list"></div></section>
- <dialog id="detail"><form method="dialog"><button class="close" aria-label="Sluiten">×</button></form><div id="detailBody"></div></dialog>
-</main><script src="app.js"></script></body></html>
+ <section id="login" class="card narrow">
+  <h1>Veilig aanmelden</h1>
+  <p>Vul het geregistreerde e-mailadres in. U ontvangt een eenmalige code van zes cijfers.</p>
+  <form id="emailForm">
+   <label>E-mailadres<input id="email" type="email" value="info@indersoninsurancebrokers.com" required autocomplete="email"></label>
+   <button>Code aanvragen</button>
+  </form>
+  <form id="codeForm" hidden>
+   <label>Beveiligingscode<input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code"></label>
+   <button>Aanmelden</button>
+   <button type="button" class="link" id="again">Nieuwe code aanvragen</button>
+  </form>
+  <p id="loginMsg" class="msg" role="status"></p>
+ </section>
+
+ <section id="dashboard" hidden>
+  <div id="notices"></div>
+  <div class="tabs" role="tablist">
+   <button role="tab" id="tabApps" aria-selected="true">Aanvragen</button>
+   <button role="tab" id="tabAudit" aria-selected="false">Logboek</button>
+  </div>
+  <div id="appsView">
+   <div class="counts" id="counts"></div>
+   <div class="toolbar">
+    <input id="search" type="search" placeholder="Zoek op naam, referentie, e-mail, telefoon of product" aria-label="Zoeken">
+    <select id="filter" aria-label="Status">
+     <option value="">Alle statussen</option><option value="nieuw">Nieuw</option><option value="in_behandeling">In behandeling</option>
+     <option value="wacht_op_klant">Wacht op klant</option><option value="doorgestuurd">Doorgestuurd</option>
+     <option value="afgerond">Afgerond</option><option value="afgewezen">Afgewezen</option>
+    </select>
+    <a class="btn ghost" id="export" href="/api/admin/export.csv">Exporteren naar Excel</a>
+   </div>
+   <div id="list" class="list"></div>
+  </div>
+  <div id="auditView" hidden>
+   <p class="muted">Wie heeft wanneer wat gedaan: aanmeldingen, bekeken dossiers, gedownloade bijlagen, statuswijzigingen en exports.</p>
+   <div id="audit" class="card flush"></div>
+  </div>
+ </section>
+
+ <dialog id="detail">
+  <form method="dialog"><button class="close" aria-label="Sluiten">×</button></form>
+  <div id="detailBody"></div>
+ </dialog>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

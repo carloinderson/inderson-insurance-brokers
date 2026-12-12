@@ -1,10 +1,13 @@
-# Render Blueprint: website + verzendserver van Inderson Insurance Brokers N.V.
+# Render Blueprint: website, aanvraagdatabase en beheerportaal van Inderson Insurance Brokers N.V.
+# De Blueprint wordt gelezen vanaf de branch "main". De webservice zelf draait vanaf de branch "backend",
+# zodat de bestaande statische site (main, FormSubmit) ongemoeid blijft tot de overstap van het domein.
 services:
   - type: web
     name: inderson-insurance-brokers-web
     runtime: node
-    plan: starter            # productie: blijft actief en ondersteunt een persistente versleutelde schijf
-    region: oregon           # moet gelijk zijn aan de database voor de interne Render-verbinding
+    plan: starter            # blijft altijd actief en ondersteunt een persistente, versleutelde schijf
+    region: virginia         # de regio van een bestaande service kan niet worden gewijzigd
+    branch: backend
     buildCommand: npm install --omit=dev
     startCommand: npm start
     healthCheckPath: /api/status
@@ -17,6 +20,10 @@ services:
         fromDatabase:
           name: inderson-database
           property: connectionString
+      # De database staat in Oregon, de webservice in Virginia. Het interne adres werkt alleen binnen één regio;
+      # met dit achtervoegsel gebruikt de server het externe, versleutelde adres. Het wachtwoord blijft in Render.
+      - key: DB_HOST_SUFFIX
+        value: .oregon-postgres.render.com
       - key: ADMIN_EMAILS
         value: info@indersoninsurancebrokers.com
       - key: APP_SECRET

@@ -210,6 +210,7 @@ nav.steps .pct{flex:0 0 auto;margin-left:auto;align-self:center;font-size:12.5px
 .done .after{margin:0 0 16px;font-size:14px;color:var(--muted)}
 @media (max-width:640px){.dist{grid-template-columns:1fr 1fr}.yn{flex-direction:column;align-items:flex-start;gap:8px}nav.steps .pct{display:none}}
 </style>
+<script src="../assets/verzenden.js"></script>
 </head>
 <body>
 <div class="topbar"></div>
@@ -327,9 +328,7 @@ const CFG = {
       $("#r_1b").value=v;$("#r_1b_cur").value=$("#w_som_cur").value;clearErr($("#r_1b"));refresh();saveDraft();};
   }
 };
-const MAIL_TO = "info@indersoninsurancebrokers.com";
 const MAIL_CC = "info@inderson.sr";
-const ENDPOINT = "https://formsubmit.co/ajax/" + MAIL_TO;
 
 /* ===== Helpers ===== */
 const $ = (s,r=document)=>r.querySelector(s), $$ = (s,r=document)=>[...r.querySelectorAll(s)];
@@ -430,15 +429,14 @@ function collect(ref){
   if(typeof CFG.extra==="function")CFG.extra(add);
   const mail=$(CFG.emailField).value.trim();
   D._subject=CFG.subject+" "+ref+" – "+$(CFG.nameField).value.trim();
-  D._cc=[MAIL_CC,mail].filter(Boolean).join(",");D._replyto=mail;D._template="table";D._captcha="false";D._honey=$("#_honey").value;
+  D._cc=[MAIL_CC,mail].filter(Boolean).join(",");D._replyto=mail;D._honey=$("#_honey").value;
   return D;
 }
 
 /* ===== Referentienummer IIB-JJJJMMDD-CODEnn =====
    Het volgnummer wordt per apparaat bijgehouden; een doorlopende dagtelling over alle aanvragers vraagt een centrale teller op de server. */
-function nextSeq(d){let n=1;try{const o=JSON.parse(localStorage.getItem(CFG.seqKey)||"{}");n=(o.d===d?(+o.n||0):0)+1;}catch(_){}return n;}
-function commitSeq(d,n){try{localStorage.setItem(CFG.seqKey,JSON.stringify({d,n}));}catch(_){}}
-function makeRef(){const d=todayISO().replace(/-/g,"");const n=nextSeq(d);return {ref:`IIB-${d}-${CFG.code}${String(n).padStart(2,"0")}`,d,n};}
+/* Het referentienummer komt van de server: doorlopende dagtelling over alle aanvragers. */
+async function makeRef(){return {ref:await IIB.ref(CFG.code)};}
 
 /* ===== Verzenden ===== */
 $("#form").addEventListener("submit",async e=>{
@@ -452,19 +450,18 @@ $("#form").addEventListener("submit",async e=>{
     return;
   }
   if($("#_honey").value)return;
-  const R=makeRef(),D=collect(R.ref),btn=$("#submitBtn");
+  const btn=$("#submitBtn");
   btn.disabled=true;btn.innerHTML='<span class="spin"></span> Bezig met verzenden…';
   try{
-    const res=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(D)});
-    const j=await res.json().catch(()=>({}));
-    if(!res.ok||String(j.success)!=="true")throw new Error(j.message||"Verzenden mislukt");
-    commitSeq(R.d,R.n);clearDraft();
+    const R=await makeRef(),D=collect(R.ref);
+    await IIB.send(CFG.code,D);
+    clearDraft();
     $("#doneRef").textContent=R.ref;$("#doneRef2").textContent=R.ref;
     $("#form").style.display="none";$("nav.steps").style.display="none";$(".notice").style.display="none";$("#draft").hidden=true;
     $("#done").style.display="block";window.scrollTo({top:0});
   }catch(err){
     btn.disabled=false;btn.textContent="Aanvraag indienen →";
-    toast("Verzenden is niet gelukt. Controleer uw internetverbinding en probeer het opnieuw.");
+    toast(err&&err.message?err.message:"Verzenden is niet gelukt. Probeer het opnieuw.");
     console.error(err);
   }
 });

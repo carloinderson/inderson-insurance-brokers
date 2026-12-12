@@ -1,14 +1,16 @@
-/* Inderson Insurance Brokers N.V. – website en verzendserver
-   - serveert de website (index.html, assets/, formulieren/)
+/* Inderson Insurance Brokers N.V. – website, aanvraagdatabase en beheerportaal
+   - serveert de website (index.html, assets/, formulieren/) en het beheerportaal (/beheer/)
    - POST /api/referentie  geeft een uniek referentienummer (doorlopende dagtelling per formulier)
-   - POST /api/aanvraag    mailt een aanvraag (met bijlagen) naar het kantoor en een kopie naar de klant
-   E-mail gaat via Resend (https://resend.com). Instellingen: zie .env.example en VERZENDING.md. */
+   - POST /api/aanvraag    slaat een aanvraag (met bijlagen) op in PostgreSQL en mailt daarna kantoor en klant
+   - /api/admin/...        afgeschermd beheer: aanvragen zoeken, bekijken, status wijzigen, exporteren
+   E-mail gaat via Resend (https://resend.com), WhatsApp via de Meta Cloud API. Instellingen: zie .env.example en VERZENDING.md. */
 import express from 'express';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as db from './src/db.js';
-import { issueCode, verifyCode, setSession, logout, requireAdmin } from './src/auth.js';
+import { issueCode, verifyCode, setSession, logout, requireAdmin, adminList } from './src/auth.js';
 import { configured as whatsappConfigured, sendTemplate, normalizePhone } from './src/whatsapp.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -39,7 +41,8 @@ const MAX_ATTACH_BYTES = 10 * 1024 * 1024;
 const ATTACH_TYPES = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif|gif))$/;
 
 fs.mkdirSync(CFG.dataDir, { recursive: true });
-if (!CFG.resendKey && !CFG.dryRun) console.warn('LET OP: RESEND_API_KEY ontbreekt; aanvragen kunnen niet worden gemaild.');
+const mailConfigured = () => CFG.dryRun || Boolean(CFG.resendKey);
+if (!mailConfigured()) console.warn('LET OP: RESEND_API_KEY ontbreekt; aanvragen worden wel opgeslagen maar niet gemaild.');
 
 /* ---------- referentienummers ---------- */
 const COUNTER_FILE = path.join(CFG.dataDir, 'teller.json');
@@ -123,21 +126,74 @@ async function sendMail(msg) {
   }
 }
 
+/* E-mail met logboek. Een mislukte e-mail laat een al opgeslagen aanvraag nooit mislukken;
+   het resultaat is per dossier zichtbaar in het beheerportaal. */
+async function mailLogged(applicationId, kind, msg) {
+  const recipient = msg.to.join(', ');
+  if (!mailConfigured()) {
+    await db.logMessage({ applicationId, channel: 'email', recipient, template: kind, status: 'niet ingesteld', error: 'RESEND_API_KEY ontbreekt' });
+    return false;
+  }
+  try {
+    const r = await sendMail(msg);
+    await db.logMessage({ applicationId, channel: 'email', recipient, template: kind, providerId: r?.id, status: 'verzonden' });
+    return true;
+  } catch (e) {
+    console.error(`e-mail (${kind}) mislukt:`, e.message);
+    await db.logMessage({ applicationId, channel: 'email', recipient, template: kind, status: 'mislukt', error: e.message });
+    return false;
+  }
+}
+
+/* ---------- gegevens van de aanvrager herkennen (voor zoeken en klantberichten) ---------- */
+function findApplicant(fields, subject, replyTo) {
+  const filled = v => { const s = String(v ?? '').trim(); return s && s !== '—' && s !== '-'; };
+  const get = (...patterns) => {
+    for (const re of patterns) { const f = fields.find(([k, v]) => re.test(k) && filled(v)); if (f) return oneLine(f[1], 200); }
+    return '';
+  };
+  /* Nummers van agent, huisarts, werkgever e.d. zijn niet van de aanvrager. */
+  const OTHER = /agent|tussenpersoon|huisarts|arts|poli|werkgever|verzekeraar|nood|makelaar|bank/i;
+  const phone = (...patterns) => {
+    for (const re of patterns) for (const [k, v] of fields) { if (re.test(k) && !OTHER.test(k)) { const n = normalizePhone(v); if (n) return n; } }
+    return '';
+  };
+  /* De formulieren zetten de naam achter een streepje in het onderwerp: "Aanvraag … IIB-… – Naam". */
+  const fromSubject = subject.includes(' – ') ? oneLine(subject.split(' – ').pop(), 200) : '';
+  const email = replyTo || get(/^e-?mail(adres)?$/i, /e-?mail/i);
+  return {
+    name: fromSubject || get(/^verzekeringnemer/i, /^naam aanvrager/i, /^naam( en voornamen?)?$/i, /^naam/i, /naam/i),
+    email: EMAIL_RE.test(email) ? email : '',
+    phone: phone(/whatsapp/i, /(verzekeringnemer|aanvrager).*(tel|mobiel)/i, /mobiel/i, /telefoon/i, /\btel/i),
+  };
+}
+
+const EXT_TYPES = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', gif: 'image/gif' };
+const safeName = s => (oneLine(s, 120).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^\.+/, '') || 'bijlage');
+
 /* ---------- app ---------- */
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'SAMEORIGIN' });
+  if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
+  if (req.path.startsWith('/beheer') || req.path.startsWith('/api/')) res.set('X-Robots-Tag', 'noindex, nofollow');
   next();
 });
 
-app.get('/api/status', (req, res) => res.json({ ok: true, mail: CFG.dryRun ? 'proef' : (CFG.resendKey ? 'resend' : 'niet ingesteld') }));
+app.get('/api/status', (req, res) => res.json({
+  ok: true,
+  database: !db.enabled ? 'uit' : db.isReady() ? 'ok' : 'geen verbinding',
+  mail: CFG.dryRun ? 'proef' : (CFG.resendKey ? 'resend' : 'niet ingesteld'),
+  whatsapp: whatsappConfigured() ? 'aan' : 'uit',
+}));
 
 app.post('/api/referentie', express.json({ limit: '2kb' }), async (req, res) => {
   if (limited(req.ip, 'ref', 40, 600e3)) return res.status(429).json({ ok: false, error: 'Te veel verzoeken. Probeer het over enkele minuten opnieuw.' });
   const code = String(req.body?.code || '');
   if (!FORMS[code]) return res.status(400).json({ ok: false, error: 'Onbekend formulier.' });
+  if (db.enabled && !db.isReady()) return res.status(503).json({ ok: false, error: 'Het systeem is tijdelijk niet bereikbaar. Probeer het over enkele minuten opnieuw.' });
   try { res.json({ ok: true, ref: await nextRef(code) }); }
   catch (e) { console.error('referentie', e); res.status(500).json({ ok: false, error: 'Referentienummer kon niet worden gemaakt.' }); }
 });
@@ -155,103 +211,216 @@ app.post('/api/aanvraag', express.json({ limit: '16mb' }), async (req, res) => {
 
   if (!Array.isArray(b.fields) || !b.fields.length || b.fields.length > 800) return fail(400, 'De aanvraag bevat geen gegevens.');
   const fields = b.fields.map(f => [oneLine(Array.isArray(f) ? f[0] : '', 200), String(Array.isArray(f) ? f[1] ?? '' : '').slice(0, 8000)]).filter(f => f[0]);
+  if (!fields.length) return fail(400, 'De aanvraag bevat geen gegevens.');
 
   const attachments = [];
   let total = 0;
   for (const a of (Array.isArray(b.attachments) ? b.attachments : []).slice(0, 8)) {
-    const type = String(a?.type || '').toLowerCase();
+    const filename = safeName(a?.filename);
+    let type = String(a?.type || '').toLowerCase();
+    if (!ATTACH_TYPES.test(type)) type = EXT_TYPES[(filename.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase()] || type; /* telefoons sturen soms geen bestandstype mee */
     if (!ATTACH_TYPES.test(type)) return fail(400, 'Bijlagen moeten een foto of PDF zijn.');
     const content = String(a?.content || '');
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(content)) return fail(400, 'Een bijlage is beschadigd.');
+    if (!content || !/^[A-Za-z0-9+/]+={0,2}$/.test(content)) return fail(400, 'Een bijlage is beschadigd.');
     total += Math.floor(content.length * 3 / 4);
-    const filename = oneLine(a.filename, 120).replace(/[\\/:*?"<>|]/g, '_') || 'bijlage';
     attachments.push({ filename, content, type });
   }
   if (total > MAX_ATTACH_BYTES) return fail(413, 'De bijlagen zijn samen groter dan 10 MB. Kies kleinere bestanden.');
+  if (db.enabled && !db.isReady()) return fail(503, 'Het systeem is tijdelijk niet bereikbaar. Probeer het over enkele minuten opnieuw of neem contact met ons op.');
 
-  if (!ref) ref = await nextRef(code); /* pas na alle controles, zodat afgewezen verzoeken geen nummer verbruiken */
+  try { if (!ref) ref = await nextRef(code); } /* pas na alle controles, zodat afgewezen verzoeken geen nummer verbruiken */
+  catch (e) { console.error('referentie', e); return fail(503, 'Het referentienummer kon niet worden gemaakt. Probeer het opnieuw.'); }
   const replyTo = EMAIL_RE.test(String(b.replyTo || '').trim()) ? String(b.replyTo).trim() : '';
   const copyTo = [...new Set((Array.isArray(b.copyTo) ? b.copyTo : []).map(x => String(x).trim()).filter(x => EMAIL_RE.test(x) && !OFFICE.has(x.toLowerCase())))].slice(0, 6);
   const subject = oneLine(b.subject, 200) || `${FORMS[code]} ${ref}`;
-  const fieldValue = re => fields.find(([k]) => re.test(k))?.[1] || '';
-  const applicant = {
-    name: fieldValue(/^(naam|naam en voornamen|naam aanvrager|verzekeringnemer)/i),
-    email: replyTo || fieldValue(/e-?mail/i),
-    phone: normalizePhone(fieldValue(/(whatsapp|telefoon|mobiel)/i)),
-  };
+  const applicant = findApplicant(fields, subject, replyTo);
+  const whatsappOptIn = b.whatsappOptIn === true && Boolean(applicant.phone);
+
+  /* 1. Opslaan. Pas als de aanvraag veilig in de database staat, krijgt de klant een bevestiging. */
   let applicationId = null;
   if (db.enabled) {
+    const id = crypto.randomUUID();
+    const uploadDir = path.join(CFG.dataDir, 'uploads', id);
     try {
-      applicationId = await db.createApplication({ reference:ref, code, product:FORMS[code], ...applicant, fields, attachmentCount:attachments.length, whatsappOptIn:b.whatsappOptIn===true });
-      const uploadDir = path.join(CFG.dataDir, 'uploads', applicationId); fs.mkdirSync(uploadDir, { recursive:true });
-      for (const [i,a] of attachments.entries()) {
-        const storageName = `${String(i+1).padStart(2,'0')}-${a.filename}`;
-        const storagePath = path.join(uploadDir, storageName); const bytes = Buffer.from(a.content,'base64');
-        fs.writeFileSync(storagePath, bytes, { mode:0o600 });
-        await db.addFile(applicationId,{filename:a.filename,type:a.contentType||a.type||'application/octet-stream',bytes:bytes.length,path:storagePath});
+      const files = [];
+      if (attachments.length) fs.mkdirSync(uploadDir, { recursive: true, mode: 0o700 });
+      for (const [i, a] of attachments.entries()) {
+        const storagePath = path.join(uploadDir, `${String(i + 1).padStart(2, '0')}-${a.filename}`);
+        const bytes = Buffer.from(a.content, 'base64');
+        fs.writeFileSync(storagePath, bytes, { mode: 0o600 });
+        files.push({ filename: a.filename, type: a.type, bytes: bytes.length, path: storagePath });
       }
-    } catch(e) { console.error('database',e); return fail(503,'De aanvraag kon niet veilig worden opgeslagen. Probeer het opnieuw.'); }
+      const saved = await db.createApplication({ id, reference: ref, code, product: FORMS[code], ...applicant, fields, whatsappOptIn }, files);
+      if (saved.duplicate) { /* dezelfde aanvraag kwam al binnen (dubbele klik of herhaalde verzending) */
+        fs.rmSync(uploadDir, { recursive: true, force: true });
+        if (saved.same) return res.json({ ok: true, ref });
+        return fail(409, 'Dit referentienummer is al in gebruik. Dien de aanvraag opnieuw in.');
+      }
+      applicationId = saved.id;
+    } catch (e) {
+      console.error('database', e);
+      fs.rmSync(uploadDir, { recursive: true, force: true });
+      return fail(503, 'De aanvraag kon niet veilig worden opgeslagen. Probeer het opnieuw.');
+    }
   }
 
+  /* 2. Berichten. */
+  const mailAttachments = attachments.map(({ filename, content }) => ({ filename, content }));
   const office = renderMail({ title: subject, intro: `Nieuwe ${code === 'CON' ? 'contactaanvraag' : 'aanvraag'} via de website (${FORMS[code]}).`, fields, attachments });
-  try {
-    await sendMail({ from: CFG.from, to: CFG.to, cc: CFG.cc.length ? CFG.cc : undefined, reply_to: replyTo || undefined, subject, html: office.html, text: office.text, attachments:attachments.map(({filename,content})=>({filename,content})) });
-  } catch (e) {
-    console.error(`verzenden ${ref} mislukt:`, e.message);
-    return fail(502, 'De aanvraag kon niet worden verzonden. Probeer het opnieuw.');
-  }
-  console.log(`aanvraag ${ref} (${code}) verzonden, ${attachments.length} bijlage(n), kopie aan ${copyTo.length} adres(sen)`);
+  const officeMsg = { from: CFG.from, to: CFG.to, cc: CFG.cc.length ? CFG.cc : undefined, reply_to: replyTo || undefined, subject, html: office.html, text: office.text, attachments: mailAttachments };
+  const notify = async () => {
+    await mailLogged(applicationId, 'kantoor', officeMsg);
+    if (copyTo.length) {
+      const copy = renderMail({
+        title: `Kopie van uw aanvraag ${ref}`,
+        intro: 'Hartelijk dank. Wij hebben uw aanvraag in goede orde ontvangen en nemen spoedig contact met u op. Hieronder vindt u een kopie van de gegevens die u heeft ingediend.',
+        fields, attachments,
+      });
+      await mailLogged(applicationId, 'kopie klant', { from: CFG.from, to: copyTo, reply_to: CFG.to[0], subject: `Kopie van uw aanvraag ${ref} – Inderson Insurance Brokers N.V.`, html: copy.html, text: copy.text, attachments: mailAttachments });
+    }
+    if (applicationId && whatsappOptIn) {
+      await sendTemplate({ applicationId, to: applicant.phone, template: env('WHATSAPP_TEMPLATE_RECEIVED', 'aanvraag_ontvangen'), parameters: [applicant.name || 'klant', ref, FORMS[code]] })
+        .catch(e => console.error(`WhatsApp ${ref} mislukt:`, e.message));
+    }
+  };
 
-  if (copyTo.length) {
-    const copy = renderMail({
-      title: `Kopie van uw aanvraag ${ref}`,
-      intro: 'Hartelijk dank. Wij hebben uw aanvraag in goede orde ontvangen en nemen spoedig contact met u op. Hieronder vindt u een kopie van de gegevens die u heeft ingediend.',
-      fields, attachments,
-    });
-    sendMail({ from: CFG.from, to: copyTo, reply_to: CFG.to[0], subject: `Kopie van uw aanvraag ${ref} – Inderson Insurance Brokers N.V.`, html: copy.html, text: copy.text, attachments:attachments.map(({filename,content})=>({filename,content})) })
-      .catch(e => console.error(`kopie ${ref} mislukt:`, e.message));
+  if (applicationId) {
+    /* De aanvraag is opgeslagen; berichten gaan op de achtergrond zodat de klant niet hoeft te wachten. */
+    console.log(`aanvraag ${ref} (${code}) opgeslagen, ${attachments.length} bijlage(n)`);
+    notify().catch(e => console.error(`berichten ${ref}:`, e));
+    return res.json({ ok: true, ref });
   }
-  if (applicationId && b.whatsappOptIn === true && applicant.phone) {
-    sendTemplate({applicationId,to:applicant.phone,template:env('WHATSAPP_TEMPLATE_RECEIVED','aanvraag_ontvangen'),parameters:[applicant.name||'klant',ref,FORMS[code]]})
-      .catch(e=>console.error(`WhatsApp ${ref} mislukt:`,e.message));
+  /* Zonder database is de e-mail de enige vastlegging: dan moet die slagen. */
+  try { await sendMail(officeMsg); }
+  catch (e) { console.error(`verzenden ${ref} mislukt:`, e.message); return fail(502, 'De aanvraag kon niet worden verzonden. Probeer het opnieuw.'); }
+  console.log(`aanvraag ${ref} (${code}) verzonden zonder database, ${attachments.length} bijlage(n)`);
+  if (copyTo.length) {
+    const copy = renderMail({ title: `Kopie van uw aanvraag ${ref}`, intro: 'Hartelijk dank. Wij hebben uw aanvraag in goede orde ontvangen en nemen spoedig contact met u op.', fields, attachments });
+    sendMail({ from: CFG.from, to: copyTo, reply_to: CFG.to[0], subject: `Kopie van uw aanvraag ${ref} – Inderson Insurance Brokers N.V.`, html: copy.html, text: copy.text, attachments: mailAttachments })
+      .catch(e => console.error(`kopie ${ref} mislukt:`, e.message));
   }
   res.json({ ok: true, ref });
 });
 
 /* ---------- afgeschermd beheerportaal ---------- */
-app.post('/api/admin/login/start', express.json({limit:'2kb'}), async(req,res,next)=>{try{
-  const email=String(req.body?.email||'').trim().toLowerCase();
-  await issueCode(email,async(to,code)=>{const m=renderMail({title:'Uw beveiligingscode',intro:`Uw code is ${code}. De code is 10 minuten geldig.`,fields:[['Code',code],['Aanmelding','Inderson beheerportaal']],attachments:[]});await sendMail({from:CFG.from,to:[to],subject:'Beveiligingscode Inderson beheerportaal',html:m.html,text:m.text})});
-  res.json({ok:true});
-}catch(e){next(e)}});
-app.post('/api/admin/login/verify', express.json({limit:'2kb'}), async(req,res,next)=>{try{const token=await verifyCode(req.body?.email,req.body?.code);if(!token)return res.status(401).json({ok:false,error:'Code is ongeldig of verlopen.'});setSession(res,token);res.json({ok:true})}catch(e){next(e)}});
-app.post('/api/admin/logout', requireAdmin(async(req,res)=>{await logout(req,res);res.json({ok:true})}));
-app.get('/api/admin/me', requireAdmin(async(req,res)=>res.json({ok:true,email:req.adminEmail,whatsapp:whatsappConfigured()})));
-app.get('/api/admin/applications', requireAdmin(async(req,res)=>res.json({ok:true,items:await db.listApplications({status:req.query.status,q:req.query.q,limit:req.query.limit})})));
-app.get('/api/admin/applications/:id', requireAdmin(async(req,res)=>{const item=await db.getApplication(req.params.id);if(!item)return res.status(404).json({ok:false,error:'Dossier niet gevonden'});res.json({ok:true,item})}));
-app.post('/api/admin/applications/:id/status', express.json({limit:'8kb'}), requireAdmin(async(req,res)=>{
-  const allowed=new Set(['nieuw','in_behandeling','wacht_op_klant','doorgestuurd','afgerond','afgewezen']);const status=String(req.body?.status||'');if(!allowed.has(status))return res.status(400).json({ok:false,error:'Ongeldige status'});
-  const item=await db.getApplication(req.params.id);if(!item)return res.status(404).json({ok:false,error:'Dossier niet gevonden'});
-  await db.updateStatus(item.id,status,oneLine(req.body?.note,2000),req.adminEmail);
-  const labels={nieuw:'Nieuw',in_behandeling:'In behandeling',wacht_op_klant:'Aanvullende informatie nodig',doorgestuurd:'Doorgestuurd naar verzekeraar',afgerond:'Afgerond',afgewezen:'Afgewezen'};
-  if(req.body?.notify===true){
-    if(item.applicant_email){const m=renderMail({title:`Statusupdate ${item.reference}`,intro:`De status van uw aanvraag is gewijzigd naar: ${labels[status]}.`,fields:[['Referentienummer',item.reference],['Status',labels[status]],['Toelichting',oneLine(req.body?.note,2000)||'—']],attachments:[]});sendMail({from:CFG.from,to:[item.applicant_email],reply_to:CFG.to[0],subject:`Statusupdate ${item.reference}`,html:m.html,text:m.text}).catch(e=>console.error(e))}
-    if(item.whatsapp_opt_in&&item.applicant_phone)sendTemplate({applicationId:item.id,to:item.applicant_phone,template:env('WHATSAPP_TEMPLATE_STATUS','aanvraag_status'),parameters:[item.reference,labels[status]]}).catch(e=>console.error(e));
-  }
-  res.json({ok:true});
+const STATUS = { nieuw: 'Nieuw', in_behandeling: 'In behandeling', wacht_op_klant: 'Aanvullende informatie nodig', doorgestuurd: 'Doorgestuurd naar verzekeraar', afgerond: 'Afgerond', afgewezen: 'Afgewezen' };
+const needDb = (req, res, next) => db.isReady() ? next() : res.status(503).json({ ok: false, error: 'De database is niet bereikbaar. Probeer het over enkele minuten opnieuw.' });
+app.use('/api/admin', needDb);
+
+app.post('/api/admin/login/start', express.json({ limit: '2kb' }), async (req, res, next) => {
+  try {
+    if (limited(req.ip, 'login', 6, 600e3)) return res.status(429).json({ ok: false, error: 'Te veel pogingen. Probeer het over tien minuten opnieuw.' });
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    try {
+      await issueCode(email, async (to, code) => {
+        if (!mailConfigured()) {
+          /* Zolang de e-maildienst nog niet is ingesteld, staat de code alleen in het afgeschermde Render-logboek van de eigenaar. */
+          console.log(`[beheer] Inlogcode voor ${to}: ${code} (10 minuten geldig; e-mail is nog niet ingesteld)`);
+          return;
+        }
+        const m = renderMail({ title: 'Uw beveiligingscode', intro: `Uw code is ${code}. De code is 10 minuten geldig. Heeft u deze code niet aangevraagd, dan kunt u dit bericht negeren.`, fields: [['Code', code], ['Aanmelding', 'Inderson beheerportaal']], attachments: [] });
+        await sendMail({ from: CFG.from, to: [to], subject: 'Beveiligingscode Inderson beheerportaal', html: m.html, text: m.text });
+      });
+    } catch (e) {
+      console.error('inlogcode versturen mislukt:', e.message);
+      return res.status(502).json({ ok: false, error: 'De code kon niet worden gemaild. Probeer het later opnieuw.' });
+    }
+    /* Het antwoord is voor ieder adres gelijk, zodat niet te achterhalen is welke adressen beheerder zijn. */
+    res.json({ ok: true, kanaal: mailConfigured() ? 'email' : 'serverlog' });
+  } catch (e) { next(e); }
+});
+app.post('/api/admin/login/verify', express.json({ limit: '2kb' }), async (req, res, next) => {
+  try {
+    if (limited(req.ip, 'verify', 12, 600e3)) return res.status(429).json({ ok: false, error: 'Te veel pogingen. Probeer het over tien minuten opnieuw.' });
+    const token = await verifyCode(req.body?.email, req.body?.code);
+    if (!token) return res.status(401).json({ ok: false, error: 'Code is ongeldig of verlopen.' });
+    setSession(res, token);
+    await db.audit(String(req.body.email).trim().toLowerCase(), 'aangemeld', { ip: req.ip });
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+app.post('/api/admin/logout', requireAdmin(async (req, res) => { await logout(req, res); await db.audit(req.adminEmail, 'afgemeld', { ip: req.ip }); res.json({ ok: true }); }));
+app.get('/api/admin/me', requireAdmin(async (req, res) => res.json({
+  ok: true, email: req.adminEmail, beheerders: adminList().length,
+  mail: mailConfigured(), whatsapp: whatsappConfigured(),
+})));
+app.get('/api/admin/applications', requireAdmin(async (req, res) => res.json({
+  ok: true,
+  items: await db.listApplications({ status: req.query.status, q: req.query.q, limit: req.query.limit }),
+  counts: await db.statusCounts(),
+})));
+app.get('/api/admin/applications/:id', requireAdmin(async (req, res) => {
+  const item = await db.getApplication(req.params.id);
+  if (!item) return res.status(404).json({ ok: false, error: 'Dossier niet gevonden' });
+  await db.audit(req.adminEmail, 'dossier bekeken', { applicationId: item.id, ip: req.ip });
+  res.json({ ok: true, item });
 }));
-app.get('/api/admin/files/:id', requireAdmin(async(req,res)=>{const file=await db.getFile(req.params.id);if(!file||!fs.existsSync(file.storage_path))return res.status(404).type('text').send('Bestand niet gevonden');res.type(file.mime_type);res.setHeader('Content-Disposition',`attachment; filename="${file.filename.replace(/["\r\n]/g,'_')}"`);res.sendFile(file.storage_path)}));
+app.post('/api/admin/applications/:id/status', express.json({ limit: '8kb' }), requireAdmin(async (req, res) => {
+  const status = String(req.body?.status || '');
+  if (!STATUS[status]) return res.status(400).json({ ok: false, error: 'Ongeldige status' });
+  const item = await db.getApplication(req.params.id);
+  if (!item) return res.status(404).json({ ok: false, error: 'Dossier niet gevonden' });
+  const note = String(req.body?.note ?? '').replace(/\r/g, '').trim().slice(0, 2000);
+  if (status === item.status && !note) return res.status(400).json({ ok: false, error: 'Kies een andere status of voeg een notitie toe.' });
+  await db.updateStatus(item.id, status, note, req.adminEmail);
+  const notify = req.body?.notify === true;
+  await db.audit(req.adminEmail, status === item.status ? 'notitie toegevoegd' : 'status gewijzigd', { applicationId: item.id, detail: `${STATUS[item.status]} → ${STATUS[status]}${notify ? ' (klant geïnformeerd)' : ''}`, ip: req.ip });
+  if (notify) {
+    /* De klant krijgt alleen het referentienummer, de nieuwe status en de toelichting; nooit medische of andere gevoelige gegevens. */
+    if (item.applicant_email) {
+      const m = renderMail({ title: `Statusupdate ${item.reference}`, intro: `De status van uw aanvraag is gewijzigd naar: ${STATUS[status]}.`, fields: [['Referentienummer', item.reference], ['Status', STATUS[status]], ['Toelichting', note || '—']], attachments: [] });
+      mailLogged(item.id, 'statusupdate', { from: CFG.from, to: [item.applicant_email], reply_to: CFG.to[0], subject: `Statusupdate ${item.reference} – Inderson Insurance Brokers N.V.`, html: m.html, text: m.text }).catch(e => console.error(e));
+    }
+    if (item.whatsapp_opt_in && item.applicant_phone) {
+      sendTemplate({ applicationId: item.id, to: item.applicant_phone, template: env('WHATSAPP_TEMPLATE_STATUS', 'aanvraag_status'), parameters: [item.reference, STATUS[status]] }).catch(e => console.error('WhatsApp status:', e.message));
+    }
+  }
+  res.json({ ok: true });
+}));
+app.get('/api/admin/files/:id', requireAdmin(async (req, res) => {
+  const file = await db.getFile(req.params.id);
+  const base = path.join(CFG.dataDir, 'uploads') + path.sep;
+  if (!file || !path.resolve(file.storage_path).startsWith(base) || !fs.existsSync(file.storage_path)) return res.status(404).type('text').send('Bestand niet gevonden');
+  await db.audit(req.adminEmail, 'bijlage gedownload', { applicationId: file.application_id, detail: file.filename, ip: req.ip });
+  res.type(file.mime_type);
+  res.setHeader('Content-Disposition', `attachment; filename="${file.filename.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(file.filename)}`);
+  fs.createReadStream(file.storage_path).on('error', () => res.destroy()).pipe(res);
+}));
+app.get('/api/admin/export.csv', requireAdmin(async (req, res) => {
+  const items = await db.listApplications({ status: req.query.status, q: req.query.q, limit: 5000 });
+  const when = d => new Intl.DateTimeFormat('nl-NL', { timeZone: CFG.timeZone, dateStyle: 'short', timeStyle: 'short' }).format(new Date(d));
+  /* Puntkomma's en een BOM zodat Excel het bestand direct goed opent; formules in klantinvoer worden onschadelijk gemaakt. */
+  const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
+  const lines = [['Referentie', 'Ontvangen', 'Product', 'Naam', 'E-mail', 'Telefoon', 'Status', 'Bijlagen', 'WhatsApp-toestemming', 'Laatst gewijzigd'].map(cell).join(';')];
+  for (const x of items) lines.push([x.reference, when(x.created_at), x.product, x.applicant_name, x.applicant_email, x.applicant_phone, STATUS[x.status] || x.status, x.attachment_count, x.whatsapp_opt_in ? 'ja' : 'nee', when(x.updated_at)].map(cell).join(';'));
+  await db.audit(req.adminEmail, 'export gedownload', { detail: `${items.length} aanvragen`, ip: req.ip });
+  res.type('text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="aanvragen-${today()}.csv"`);
+  res.send('\ufeff' + lines.join('\r\n') + '\r\n');
+}));
+app.get('/api/admin/audit', requireAdmin(async (req, res) => res.json({ ok: true, items: await db.listAudit(req.query.limit) })));
 app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'Niet gevonden.' }));
 
 /* alleen de website zelf is openbaar; serverbestanden en data niet */
 const stat = dir => express.static(path.join(ROOT, dir), { extensions: ['html'], maxAge: '1h' });
 app.use('/assets', stat('assets'));
 app.use('/formulieren', stat('formulieren'));
-app.use('/beheer', express.static(path.join(ROOT,'beheer'),{extensions:['html'],maxAge:'5m'}));
+app.use('/beheer', express.static(path.join(ROOT, 'beheer'), { extensions: ['html'], maxAge: 0 }));
 app.get(['/', '/index.html'], (req, res) => res.sendFile(path.join(ROOT, 'index.html')));
 app.get('/bedankt.html', (req, res) => res.sendFile(path.join(ROOT, 'bedankt.html')));
 app.use((req, res) => res.status(404).type('text').send('Niet gevonden'));
-app.use((err,req,res,next)=>{console.error('serverfout',err);if(res.headersSent)return next(err);if(req.path.startsWith('/api/'))return res.status(500).json({ok:false,error:'Er is een serverfout opgetreden.'});res.status(500).type('text').send('Er is een serverfout opgetreden.')});
+app.use((err, req, res, next) => {
+  if (err?.type === 'entity.too.large') return res.status(413).json({ ok: false, error: 'De aanvraag is te groot. Kies kleinere bijlagen.' });
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ ok: false, error: 'De aanvraag is onleesbaar.' });
+  console.error('serverfout', err);
+  if (res.headersSent) return next(err);
+  if (req.path.startsWith('/api/')) return res.status(500).json({ ok: false, error: 'Er is een serverfout opgetreden.' });
+  res.status(500).type('text').send('Er is een serverfout opgetreden.');
+});
 
-await db.migrate();
-app.listen(CFG.port, () => console.log(`Inderson-website draait op poort ${CFG.port} (database: ${db.enabled?'PostgreSQL':'uit'}, e-mail: ${CFG.dryRun ? 'proefmodus' : CFG.resendKey ? 'Resend' : 'NIET INGESTELD'}, WhatsApp: ${whatsappConfigured()?'aan':'uit'})`));
+/* De website start direct; de database verbindt op de achtergrond (met herhaalpogingen), zodat de site ook
+   bereikbaar blijft als de database even niet reageert. Aanvragen worden in die tussentijd netjes geweigerd. */
+const server = app.listen(CFG.port, () => console.log(`Inderson-website draait op poort ${CFG.port} (e-mail: ${CFG.dryRun ? 'proefmodus' : CFG.resendKey ? 'Resend' : 'NIET INGESTELD'}, WhatsApp: ${whatsappConfigured() ? 'aan' : 'uit'})`));
+if (db.enabled) db.start().then(ok => console.log(ok ? 'database: PostgreSQL verbonden en tabellen gecontroleerd' : 'database: GEEN VERBINDING; nieuwe pogingen volgen elke 30 seconden'));
+else console.warn('LET OP: DATABASE_URL ontbreekt; aanvragen worden alleen gemaild en niet opgeslagen.');
+process.on('SIGTERM', () => { server.close(() => { db.pool?.end().finally(() => process.exit(0)); }); setTimeout(() => process.exit(0), 8000).unref(); });

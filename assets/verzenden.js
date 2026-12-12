@@ -1,6 +1,6 @@
 /* Verzending van alle formulieren via de eigen server (server.js).
-   IIB.ref(code)            -> uniek referentienummer, bv. IIB-20261207-BRA03
-   IIB.send(code, D, files) -> mailt de aanvraag. D is een object met de velden in volgorde;
+   IIB.ref(code)            -> uniek referentienummer, bv. IIB-20261207-BRA003
+   IIB.send(code, D, files) -> slaat de aanvraag op in de database en mailt haar. D is een object met de velden in volgorde;
                                sleutels die met _ beginnen zijn instellingen:
                                _subject (onderwerp), _replyto (e-mail aanvrager), _cc (kopie-adressen, komma-gescheiden), _honey (spamval).
    Beide gooien een Error met een leesbare melding als het misgaat. */
@@ -52,7 +52,7 @@
           replyTo: D._replyto || '',
           copyTo: copyTo,
           honey: D._honey || '',
-          whatsappOptIn: !!document.querySelector('.iib-wa-opt:checked'),
+          whatsappOptIn: waConsent(),
           fields: fields,
           attachments: attachments
         });
@@ -60,17 +60,30 @@
     }
   };
 
-  /* Expliciete toestemming voor neutrale WhatsApp-bevestigingen en statusupdates. */
+  /* Expliciete toestemming voor neutrale WhatsApp-bevestigingen en statusupdates.
+     Het vakje komt vóór de verzendknop van ieder formulier met een telefoonveld, of op de plek van een
+     element met het attribuut data-iib-wa-consent (meerstapsformulieren). */
+  var CONSENT = '<input class="iib-wa-opt" type="checkbox" style="width:18px;height:18px;min-width:18px;margin:2px 0 0;padding:0;flex:none;appearance:auto;-webkit-appearance:checkbox"><span>Ik wil via WhatsApp een ontvangstbevestiging en statusupdates over deze aanvraag ontvangen. Er worden geen medische of andere gevoelige gegevens in het bericht vermeld.</span>';
+  function consentLabel() {
+    var label = document.createElement('label');
+    label.className = 'iib-wa-consent';
+    label.style.cssText = 'display:flex;gap:10px;align-items:flex-start;margin:16px 0;font-size:14px;line-height:1.4;font-weight:400;cursor:pointer;text-align:left';
+    label.innerHTML = CONSENT;
+    return label;
+  }
   function addWhatsAppConsent() {
+    document.querySelectorAll('[data-iib-wa-consent]').forEach(function (slot) {
+      if (!slot.querySelector('.iib-wa-opt')) slot.appendChild(consentLabel());
+    });
     document.querySelectorAll('form').forEach(function (form) {
       if (form.querySelector('.iib-wa-opt') || !form.querySelector('input[type="tel"]')) return;
       var submit = form.querySelector('button[type="submit"],input[type="submit"]');
-      if (!submit) return;
-      var label = document.createElement('label');
-      label.style.cssText = 'display:flex;gap:10px;align-items:flex-start;margin:16px 0;font-size:14px;line-height:1.4';
-      label.innerHTML = '<input class="iib-wa-opt" type="checkbox" style="width:18px;height:18px;margin-top:1px;flex:none"><span>Ik wil via WhatsApp een ontvangstbevestiging en neutrale statusupdates over deze aanvraag ontvangen. Er worden geen medische of andere gevoelige gegevens in het bericht vermeld.</span>';
-      submit.parentNode.insertBefore(label, submit);
+      if (submit) submit.parentNode.insertBefore(consentLabel(), submit);
     });
+  }
+  /* Alleen het vakje van het formulier dat nu in beeld is telt mee (de startpagina heeft er meerdere). */
+  function waConsent() {
+    return Array.prototype.some.call(document.querySelectorAll('.iib-wa-opt'), function (c) { return c.checked && c.getClientRects().length > 0; });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addWhatsAppConsent);
   else addWhatsAppConsent();

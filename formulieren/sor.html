@@ -267,6 +267,7 @@ button.lnk{padding:3px 8px;font-size:12.5px;color:var(--accent)}
 .socials a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .socials svg{width:22px;height:22px}
 </style>
+<script src="../assets/verzenden.js"></script>
 </head>
 <body>
 
@@ -362,6 +363,7 @@ button.lnk{padding:3px 8px;font-size:12.5px;color:var(--accent)}
       </div>
       <label class="decl"><input type="checkbox" id="o-akkoord"><span>Ik verklaar dat de bovenstaande gegevens volledig en naar waarheid zijn ingevuld en dat deze lijst alle werknemers van de onderneming bevat die onder de Ongevallenregeling vallen.</span></label>
       <div class="ferr" data-for="o-akkoord" style="margin-top:6px"></div>
+      <div data-iib-wa-consent></div>
       <div class="submitrow">
         <button type="button" class="primary" id="submit">Arbeiderslijst indienen</button>
         <span class="msg" id="submitmsg"></span>
@@ -450,9 +452,6 @@ button.lnk{padding:3px 8px;font-size:12.5px;color:var(--accent)}
 var PREFILL = /*PREFILL*/null;
 var LIVE = true; /* echte formulierweergave: geen voorbeeldgegevens, geen serveropslag */
 /* Inzendingen gaan rechtstreeks per e-mail naar deze adressen (via FormSubmit). */
-var MAIL_TO = 'info@indersoninsurancebrokers.com';
-var MAIL_CC = 'info@inderson.sr';
-var MAIL_URL = 'https://formsubmit.co/ajax/' + MAIL_TO;
 var MAX_ROWS = 2000;
 var FIELDS = ['naam','voornaam','geb','g','id','adres','huisnr','functie'];
 var LABELS = {naam:'Naam',voornaam:'Voornaam',geb:'Geboortedatum',g:'Geslacht',id:'ID-nummer',adres:'Adres',huisnr:'Huisnummer',functie:'Functie'};
@@ -722,7 +721,7 @@ $('submit').onclick=function(){
   kInfo.ontvangen=fmt({d:nu.getDate(),m:nu.getMonth()+1,y:nu.getFullYear()})+' '+pad(nu.getHours())+':'+pad(nu.getMinutes());
   kInfo.werknemers=filled.map(demoWn);
   var mail={
-    _subject:'SOR-arbeiderslijst '+kInfo.bedrijf+' ('+kInfo.ref+')',_cc:MAIL_CC,_template:'table',_captcha:'false',_replyto:kInfo.email,
+    _subject:'SOR-arbeiderslijst '+kInfo.bedrijf+' ('+kInfo.ref+')',_cc:kInfo.email,_replyto:kInfo.email,
     'Referentie':kInfo.ref,'Ingediend op':kInfo.ontvangen,
     'Verzekeringnemer':kInfo.bedrijf,'Adres':kInfo.adres,'Telefoonnummer':kInfo.tel,'WhatsApp-nummer':kInfo.whatsapp||'niet opgegeven','E-mailadres':kInfo.email,'Contactpersoon':kInfo.contact,
     'Naam ondertekenaar':kInfo.ondertekenaar,'Functie ondertekenaar':kInfo.functieOnd,
@@ -744,16 +743,14 @@ $('submit').onclick=function(){
     btn.disabled=false;btn.textContent='Arbeiderslijst indienen';msg.className='msg err';
     msg.textContent='Verzenden is niet gelukt'+(reden?' ('+reden+')':'')+'. Uw gegevens staan nog in het formulier; probeer het opnieuw of neem contact met ons op.';
   }
-  fetch(MAIL_URL,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(mail)})
-    .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j||{}}},function(){return {ok:r.ok,j:{}}})})
-    .then(function(x){
-      if(!x.ok||String(x.j.success)!=='true'){mislukt(x.j.message||'de e-maildienst gaf geen bevestiging');return}
+  IIB.send('SOR',mail)
+    .then(function(){
       clearDraft();
       ['stap1','stap2','stap3'].forEach(function(id){$(id).hidden=true});
       $('done-ref').textContent=kInfo.ref;$('done-sum').textContent=sum+' · verzonden op '+kInfo.ontvangen;$('done').hidden=false;
       toonKlantKopie({},kInfo);window.scrollTo(0,0);
     })
-    .catch(function(){mislukt('geen verbinding met de e-maildienst')});
+    .catch(function(err){mislukt(err&&err.message?err.message.replace(/\.$/,''):'geen verbinding met de server')});
 };
 
 /* ---------- Self Reliance: medewerkersomgeving (gevarenklasse + backoffice) ----------

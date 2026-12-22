@@ -4,7 +4,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const LABELS = { nieuw: 'Nieuw', in_behandeling: 'In behandeling', wacht_op_klant: 'Wacht op klant', doorgestuurd: 'Doorgestuurd', afgerond: 'Afgerond', afgewezen: 'Afgewezen' };
 const when = d => new Date(d).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' });
 const size = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' kB';
-let loginEmail = '', timer;
+let loginEmail = '', timer, userRole = 'administrator', inactivityTimer;
+function resetInactivity() {
+  clearTimeout(inactivityTimer);
+  if (!$('#dashboard').hidden) inactivityTimer = setTimeout(() => { location.reload(); }, 15 * 60 * 1000);
+}
+for (const event of ['click', 'keydown']) document.addEventListener(event, resetInactivity);
 
 async function api(path, opt = {}) {
   const r = await fetch('/api/admin/' + path, { ...opt, headers: { 'Content-Type': 'application/json', ...(opt.headers || {}) } });
@@ -18,6 +23,10 @@ async function api(path, opt = {}) {
 async function boot() { try { showDash(await api('me')); } catch { /* niet aangemeld: het aanmeldscherm blijft staan */ } }
 function showDash(me) {
   $('#login').hidden = true; $('#dashboard').hidden = false; $('#logout').hidden = false; $('#who').textContent = me.email;
+  userRole = me.rol || 'administrator';
+  $('#export').hidden = userRole !== 'administrator';
+  $('#tabAudit').hidden = userRole === 'medewerker';
+  resetInactivity();
   const notes = [];
   if (!me.mail) notes.push('E-mail is nog niet ingesteld: aanvragen worden opgeslagen, maar kantoor en klant krijgen nog geen e-mail. Vul RESEND_API_KEY in op Render.');
   if (!me.whatsapp) notes.push('WhatsApp is nog niet gekoppeld: klanten die toestemming geven krijgen nog geen WhatsApp-bericht.');
@@ -31,9 +40,7 @@ async function requestCode() {
     const j = await api('login/start', { method: 'POST', body: JSON.stringify({ email: loginEmail }) });
     $('#emailForm').hidden = true; $('#codeForm').hidden = false; $('#code').value = ''; $('#code').focus();
     msg.className = 'msg ok';
-    msg.textContent = j.kanaal === 'serverlog'
-      ? 'E-mail is nog niet ingesteld. De code staat in het logboek van de webservice op Render (Logs) en is 10 minuten geldig.'
-      : 'Als dit adres beheerder is, is de code per e-mail verzonden. De code is 10 minuten geldig.';
+    msg.textContent = 'Als dit adres geregistreerd is, is de code per e-mail verzonden. De code is 10 minuten geldig.';
   } catch (x) { msg.textContent = x.message; }
 }
 $('#emailForm').onsubmit = e => { e.preventDefault(); requestCode(); };
@@ -83,7 +90,7 @@ async function openDetail(id) {
     </div>
     <form class="statusbox" id="statusForm">
       <div class="line"><b>Status</b><select id="newStatus">${Object.entries(LABELS).map(([v, l]) => `<option value="${v}" ${v === item.status ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <textarea id="note" maxlength="2000" placeholder="Notitie of toelichting (blijft bij het dossier; gaat alleen naar de klant als u hieronder 'Klant informeren' aanvinkt)"></textarea>
+      <textarea id="note" maxlength="2000" placeholder="Interne notitie (blijft uitsluitend bij het dossier)"></textarea>
       <div class="line"><label><input type="checkbox" id="notify"> Klant informeren per e-mail${item.whatsapp_opt_in ? ' en WhatsApp' : ''}</label><button>Opslaan</button><span class="msg" id="statusMsg" role="status"></span></div>
     </form>
     <h2>Bijlagen</h2>
@@ -95,6 +102,10 @@ async function openDetail(id) {
     <h2>Verzonden berichten</h2>
     ${item.messages.length ? `<table class="log"><tr><th>Wanneer</th><th>Kanaal</th><th>Aan</th><th>Soort</th><th>Resultaat</th></tr>${item.messages.map(m => `<tr><td>${when(m.created_at)}</td><td>${esc(m.channel)}</td><td>${esc(m.recipient)}</td><td>${esc(m.template || '')}</td><td>${esc(m.status)}${m.error ? `<br><span class="muted">${esc(m.error)}</span>` : ''}</td></tr>`).join('')}</table>` : '<p>Nog geen berichten.</p>'}
   </div>`;
+  if (userRole === 'auditor') {
+    $('#statusForm').hidden = true;
+    for (const a of $('#detailBody').querySelectorAll('.files a')) a.removeAttribute('href');
+  }
   $('#statusForm').onsubmit = async e => {
     e.preventDefault();
     const btn = e.target.querySelector('button'); btn.disabled = true; $('#statusMsg').textContent = '';

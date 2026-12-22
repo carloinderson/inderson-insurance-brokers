@@ -15,7 +15,10 @@ function resolveUrl() {
     const u = new URL(raw);
     const suffix = (process.env.DB_HOST_SUFFIX || '').trim();
     if (suffix && !u.hostname.includes('.') && u.hostname !== 'localhost') u.hostname += suffix.startsWith('.') ? suffix : '.' + suffix;
-    return { url: u.toString(), local: ['localhost', '127.0.0.1', '::1', '[::1]'].includes(u.hostname) };
+    const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(u.hostname);
+    // Laat de expliciete TLS-configuratie niet door URL-opties overschrijven.
+    if (!local) for (const k of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'ssl']) u.searchParams.delete(k);
+    return { url: u.toString(), local };
   } catch {
     return { url: raw, local: /localhost|127\.0\.0\.1/.test(raw) };
   }
@@ -26,7 +29,7 @@ export const enabled = Boolean(url);
 let ready = false;
 export const isReady = () => ready;
 export const pool = enabled
-  ? new Pool({ connectionString: url, ssl: local ? false : { rejectUnauthorized: false }, max: 8, idleTimeoutMillis: 60000, connectionTimeoutMillis: 15000 })
+  ? new Pool({ connectionString: url, ssl: local ? false : { rejectUnauthorized: true }, max: 8, idleTimeoutMillis: 60000, connectionTimeoutMillis: 15000 })
   : null;
 if (pool) pool.on('error', e => console.error('database (verbinding verbroken):', e.message));
 

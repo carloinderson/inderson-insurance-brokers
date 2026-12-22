@@ -406,6 +406,60 @@ app.get('/api/admin/export.csv', requireAdmin(async (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="aanvragen-${today()}.csv"`);
   res.send('\ufeff' + lines.join('\r\n') + '\r\n');
 }, ['administrator']));
+/* Managementrapportage: uitsluitend geaggregeerde informatie voor de administrator. */
+app.get('/api/admin/management', requireAdmin(async (req, res) => {
+  const period = String(req.query.period || '30');
+  const options = { '30': 30, '90': 90, '365': 365, all: null };
+  const days = Object.hasOwn(options, period) ? options[period] : undefined;
+  if (days === undefined) return res.status(400).json({ ok: false, error: 'Ongeldige periode' });
+  const includeTests = req.query.tests === '1';
+  const { rows } = await db.pool.query(`
+    with marked as (
+      select a.id, a.product, a.status, a.created_at, a.attachment_count,
+        (coalesce(a.applicant_name,'') ~* '^(technische test|proefaanvraag|geen echte aanvraag)'
+        or exists (
+          select 1 from jsonb_array_elements(case when jsonb_typeof(a.fields)='array' then a.fields else '[]'::jsonb end) f
+          where coalesce(f->>0,'') ~* '^(naam|testdoel|bericht)'
+          and coalesce(f->>1,'') ~* '^(technische test|proefaanvraag|geautoriseerde integrale systeemtest)'
+        )) as is_test
+      from applications a
+      where ($1::int is null or a.created_at >= now() - $1::int * interval '1 day')
+    ), cohort as (
+      select * from marked where $2::boolean or not is_test
+    ), backlog as (
+      select * from cohort where status not in ('afgerond','afgewezen')
+    ), msg as (
+      select m.channel,m.status,count(*)::int as n
+      from message_log m join cohort c on c.id=m.application_id
+      group by m.channel,m.status
+    )
+    select jsonb_build_object(
+      'summary', (select jsonb_build_object(
+        'received',count(*)::int,
+        'open',count(*) filter (where status not in ('afgerond','afgewezen')),
+        'completed',count(*) filter (where status='afgerond'),
+        'rejected',count(*) filter (where status='afgewezen'),
+        'documents',coalesce(sum(attachment_count),0)
+      ) from cohort),
+      'tests', (select count(*)::int from marked where is_test),
+      'statuses', coalesce((select jsonb_agg(t order by t.status) from
+        (select status,count(*)::int as n from cohort group by status) t),'[]'::jsonb),
+      'products', coalesce((select jsonb_agg(t order by t.n desc,t.product) from
+        (select product,count(*)::int as n from cohort group by product) t),'[]'::jsonb),
+      'age', (select jsonb_build_object(
+        'within7',count(*) filter(where created_at >= now()-interval '7 days'),
+        'within30',count(*) filter(where created_at < now()-interval '7 days' and created_at >= now()-interval '30 days'),
+        'over30',count(*) filter(where created_at < now()-interval '30 days')
+      ) from backlog),
+      'trend', coalesce((select jsonb_agg(t order by t.month) from
+        (select to_char(created_at at time zone 'America/Paramaribo','YYYY-MM') as month,count(*)::int as n
+         from cohort where created_at >= (date_trunc('month',now() at time zone 'America/Paramaribo') - interval '11 months') at time zone 'America/Paramaribo'
+         group by 1) t),'[]'::jsonb),
+      'messages', coalesce((select jsonb_agg(msg order by msg.channel,msg.status) from msg),'[]'::jsonb)
+    ) as metrics
+  `, [days, includeTests]);
+  res.json({ ok: true, period: String(req.query.period || '30'), includeTests, generatedAt: new Date().toISOString(), ...rows[0].metrics });
+}, ['administrator']));
 app.get('/api/admin/audit', requireAdmin(async (req, res) => res.json({ ok: true, items: await db.listAudit(req.query.limit) }), ['administrator', 'auditor']));
 app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'Niet gevonden.' }));
 

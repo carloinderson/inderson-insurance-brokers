@@ -1,3 +1,4 @@
+import { createStatusStore } from './whatsapp-status-store.js';
 /* Databaselaag (PostgreSQL) voor aanvragen, bijlagen, statushistorie, beheerdersessies en logboeken. */
 import pg from 'pg';
 import crypto from 'node:crypto';
@@ -28,6 +29,8 @@ const { url, local } = resolveUrl();
 export const enabled = Boolean(url);
 let ready = false;
 export const isReady = () => ready;
+let whatsappStatusStore = null;
+export const getWhatsAppStatusStore = () => whatsappStatusStore;
 export const pool = enabled
   ? new Pool({ connectionString: url, ssl: local ? false : { rejectUnauthorized: true }, max: 8, idleTimeoutMillis: 60000, connectionTimeoutMillis: 15000 })
   : null;
@@ -85,6 +88,14 @@ export async function migrate() {
   await pool.query(SCHEMA);
   await pool.query(`delete from admin_sessions where expires_at < now(); delete from login_codes where expires_at < now() - interval '1 day'`);
   ready = true;
+
+    try {
+        whatsappStatusStore = await createStatusStore(pool);
+        console.info('IIB WhatsApp status schema ready');
+    } catch {
+        whatsappStatusStore = null;
+        console.warn('IIB WhatsApp status schema unavailable');
+    }
 }
 
 /* Probeert bij het opstarten (en daarna op de achtergrond) te verbinden, zodat de website zelf bereikbaar blijft

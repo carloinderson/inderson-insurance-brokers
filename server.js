@@ -5,6 +5,7 @@
    - /api/admin/...        afgeschermd beheer: aanvragen zoeken, bekijken, status wijzigen, exporteren
    E-mail gaat via Resend (https://resend.com), WhatsApp via de Meta Cloud API. Instellingen: zie .env.example en VERZENDING.md. */
 import express from 'express';
+import { createWhatsAppWebhookRouter } from './src/whatsapp-webhook.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -461,6 +462,25 @@ app.get('/api/admin/management', requireAdmin(async (req, res) => {
   res.json({ ok: true, period: String(req.query.period || '30'), includeTests, generatedAt: new Date().toISOString(), ...rows[0].metrics });
 }, ['administrator']));
 app.get('/api/admin/audit', requireAdmin(async (req, res) => res.json({ ok: true, items: await db.listAudit(req.query.limit) }), ['administrator', 'auditor']));
+app.use('/api/webhooks/whatsapp',
+    createWhatsAppWebhookRouter({
+        mode: process.env.NODE_ENV === 'production'
+            ? 'disabled'
+            : process.env.WHATSAPP_WEBHOOK_MODE,
+        verifyToken: process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+        appSecret: process.env.WHATSAPP_WEBHOOK_APP_SECRET,
+        statusStore: {
+            async record(statuses) {
+                const store = db.getWhatsAppStatusStore();
+
+                if (!store)
+                    throw new Error('Statusdatabase niet beschikbaar');
+
+                return store.record(statuses);
+            }
+        }
+    })
+);
 app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'Niet gevonden.' }));
 
 /* alleen de website zelf is openbaar; serverbestanden en data niet */

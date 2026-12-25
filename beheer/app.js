@@ -4,7 +4,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const LABELS = { nieuw: 'Nieuw', in_behandeling: 'In behandeling', wacht_op_klant: 'Wacht op klant', doorgestuurd: 'Doorgestuurd', afgerond: 'Afgerond', afgewezen: 'Afgewezen' };
 const when = d => new Date(d).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' });
 const size = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' kB';
-let loginEmail = '', timer, userRole = 'administrator', inactivityTimer;
+let loginEmail = '', timer, userRole = '', inactivityTimer;
 function resetInactivity() {
   clearTimeout(inactivityTimer);
   if (!$('#dashboard').hidden) inactivityTimer = setTimeout(() => { location.reload(); }, 15 * 60 * 1000);
@@ -26,6 +26,7 @@ function showDash(me) {
   userRole = me.rol || '';
   $('#tabManagement').hidden = userRole !== 'administrator';
   $('#export').hidden = userRole !== 'administrator';
+  $('#trashOps').hidden = userRole !== 'administrator';
   $('#tabAudit').hidden = userRole === 'medewerker';
   resetInactivity();
   const notes = [];
@@ -54,27 +55,72 @@ $('#codeForm').onsubmit = async e => {
 $('#logout').onclick = async () => { await api('logout', { method: 'POST' }).catch(() => {}); location.reload(); };
 
 /* ---------- overzicht ---------- */
+let trashMode=false, selected=new Set(), listRows=[], trashBusy=false, loadSequence=0, loadingList=false;
+const trashOps=document.createElement('div');
+trashOps.id='trashOps'; trashOps.hidden=true;
+trashOps.innerHTML='<div class="trash-toolbar"><button type="button" id="trashAction" disabled>Wissen (0)</button><button type="button" id="trashToggle">Prullenbak</button><span id="trashFeedback" role="status"></span></div>';
+$('#list').before(trashOps);
+const trashStyle=document.createElement('style');
+trashStyle.textContent='#trashOps[hidden]{display:none!important}.trash-toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:12px 0}.trash-toolbar #trashAction{background:#992b34;color:white}.trash-toolbar #trashAction:disabled{opacity:.45;cursor:not-allowed}.trash-toolbar #trashToggle{background:#fff;color:#12334e;border:1px solid #12334e}.trash-row{display:flex;gap:10px;align-items:center;margin-bottom:8px}.trash-row input{width:20px;height:20px;flex:0 0 20px}.trash-row .row{flex:1;min-width:0;margin:0}';
+document.head.appendChild(trashStyle);
+function refreshTrashButtons(){
+  $('#trashAction').disabled=trashBusy||loadingList||selected.size===0;
+  $('#trashAction').textContent=(trashMode?'Herstellen':'Wissen')+' ('+selected.size+')';
+  $('#trashToggle').textContent=trashMode?'Terug naar aanvragen':'Prullenbak';
+  $('#trashToggle').disabled=trashBusy;
+  for(const c of $('#list').querySelectorAll('[data-select-id]'))c.disabled=trashBusy||loadingList;
+  $('#export').hidden=userRole!=='administrator'||trashMode;
+  $('#counts').hidden=trashMode;
+}
+$('#trashToggle').onclick=()=>{
+  if(userRole!=='administrator'||trashBusy)return;
+  trashMode=!trashMode; $('#trashFeedback').textContent=''; load();
+};
+$('#trashAction').onclick=async()=>{
+  if(userRole!=='administrator'||trashBusy||loadingList||!selected.size)return;
+  const ids=[...selected], refs=listRows.filter(x=>selected.has(x.id)).map(x=>x.reference);
+  if(ids.length>100){$('#trashFeedback').textContent='Selecteer maximaal 100 dossiers.';return;}
+  const action=trashMode?'restore':'trash';
+  const detail=refs.slice(0,10).join(', ')+(refs.length>10?' …':'');
+  if(!window.confirm((trashMode?'Herstel':'Wis')+' '+ids.length+' geselecteerde dossier(s)?\n\n'+detail+'\n\n'+(trashMode?'De dossiers keren terug naar het overzicht.':'De dossiers gaan naar de prullenbak. Dit kan worden hersteld.')))return;
+  trashBusy=true;refreshTrashButtons();
+  try{
+    const r=await api('trash',{method:'POST',body:JSON.stringify({ids,action,confirm:true})});
+    $('#trashFeedback').textContent=r.count+' dossier(s) '+(trashMode?'hersteld.':'gewist.');
+    await load();
+  }catch(e){$('#trashFeedback').textContent=e.message;}
+  finally{trashBusy=false;refreshTrashButtons();}
+};
+$('#list').onchange=e=>{
+  const c=e.target.closest('[data-select-id]');
+  if(!c||userRole!=='administrator'||trashBusy||loadingList)return;
+  if(c.checked)selected.add(c.dataset.selectId);else selected.delete(c.dataset.selectId);
+  refreshTrashButtons();
+};
 async function load() {
+  const seq=++loadSequence; loadingList=true; selected.clear(); listRows=[]; refreshTrashButtons(); $('#list').innerHTML='<div class="card">Overzicht wordt geladen…</div>';
   const p = new URLSearchParams({ q: $('#search').value.trim(), status: $('#filter').value });
   $('#export').href = '/api/admin/export.csv?' + p;
   try {
-    const { items, counts } = await api('applications?' + p);
+    const { items, counts } = await api((trashMode&&userRole==='administrator'?'trash?':'applications?')+p);
+    if(seq!==loadSequence)return;listRows=items;
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
     $('#counts').innerHTML = [['', 'Alle aanvragen', total], ...Object.entries(LABELS).map(([k, l]) => [k, l, counts[k] || 0])]
       .map(([k, l, n]) => `<button class="count${$('#filter').value === k ? ' on' : ''}" data-status="${k}"><b>${n}</b>${esc(l)}</button>`).join('');
     $('#list').innerHTML = items.length ? items.map(x => `
-      <button class="row" data-id="${x.id}">
+      ${userRole==='administrator'?'<div class="trash-row"><input type="checkbox" data-select-id="'+esc(x.id)+'" aria-label="Selecteer '+esc(x.reference)+'">':''}
+      <button class="row" data-id="${esc(x.id)}" ${trashMode?'disabled':''}>
         <span><span class="ref">${esc(x.reference)}</span><br><span class="muted">${when(x.created_at)}</span></span>
         <span><b>${esc(x.applicant_name || 'Naam niet herkend')}</b><br><span class="muted">${esc(x.product)}${x.attachment_count ? ` · ${x.attachment_count} bijlage(n)` : ''}</span></span>
         <span>${esc(x.applicant_email || '—')}<br><span class="muted">${esc(x.applicant_phone ? '+' + x.applicant_phone : '')}</span></span>
         <span class="badge ${esc(x.status)}">${esc(LABELS[x.status] || x.status)}</span>
-      </button>`).join('') : '<div class="card">Geen aanvragen gevonden.</div>';
-  } catch (x) { $('#list').innerHTML = `<div class="card msg">${esc(x.message)}</div>`; }
+      </button>${userRole==='administrator'?'</div>':''}`).join('') : '<div class="card">'+(trashMode?'De prullenbak is leeg of bevat geen passende dossiers.':'Geen aanvragen gevonden.')+'</div>';
+  } catch (x) { if(seq===loadSequence)$('#list').innerHTML = `<div class="card msg">${esc(x.message)}</div>`; } finally { if(seq===loadSequence){loadingList=false;refreshTrashButtons();} }
 }
-$('#list').onclick = e => { const r = e.target.closest('.row'); if (r) openDetail(r.dataset.id); };
+$('#list').onclick = e => { const r = e.target.closest('.row'); if (r&&!trashMode) openDetail(r.dataset.id); };
 $('#counts').onclick = e => { const c = e.target.closest('.count'); if (c) { $('#filter').value = c.dataset.status; load(); } };
 $('#filter').onchange = load;
-$('#search').oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
+$('#search').oninput = () => { loadingList=true; selected.clear(); for(const c of $('#list').querySelectorAll('[data-select-id]')){c.checked=false;c.disabled=true;}refreshTrashButtons();clearTimeout(timer);timer=setTimeout(load,300); };
 
 /* ---------- dossier ---------- */
 async function openDetail(id) {

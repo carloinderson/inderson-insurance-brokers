@@ -51,6 +51,8 @@ const SCHEMA = `
   create index if not exists applications_created_idx on applications(created_at desc);
   create index if not exists applications_status_idx on applications(status);
   alter table applications add column if not exists whatsapp_opt_in boolean not null default false;
+  alter table applications add column if not exists deleted_at timestamptz;
+  alter table applications add column if not exists deleted_by text;
   create table if not exists application_files (
     id uuid primary key, application_id uuid not null references applications(id) on delete cascade,
     filename text not null, mime_type text not null, byte_size integer not null, storage_path text not null,
@@ -165,8 +167,8 @@ export async function createApplication(data, files = []) {
 
 export async function deleteApplication(id) { await pool.query(`delete from applications where id=$1`, [id]); }
 
-function filter({ status = '', q = '' } = {}) {
-  const values = [], where = [];
+function filter({ status = '', q = '', trash = false } = {}) {
+  const values = [], where = [trash ? 'deleted_at is not null' : 'deleted_at is null'];
   if (status) { values.push(String(status)); where.push(`status=$${values.length}`); }
   if (q) {
     values.push(`%${String(q).replace(/[\\%_]/g, '\\$&')}%`);
@@ -176,23 +178,23 @@ function filter({ status = '', q = '' } = {}) {
   return { values, sql: where.length ? 'where ' + where.join(' and ') : '' };
 }
 
-export async function listApplications({ status = '', q = '', limit = 100 } = {}) {
-  const f = filter({ status, q });
+export async function listApplications({ status = '', q = '', limit = 100, trash = false } = {}) {
+  const f = filter({ status, q, trash });
   f.values.push(Math.min(Math.max(+limit || 100, 1), 5000));
   const { rows } = await pool.query(
-    `select id,reference,code,product,applicant_name,applicant_email,applicant_phone,status,attachment_count,whatsapp_opt_in,created_at,updated_at
+    `select id,reference,code,product,applicant_name,applicant_email,applicant_phone,status,attachment_count,whatsapp_opt_in,created_at,updated_at,deleted_at
      from applications ${f.sql} order by created_at desc limit $${f.values.length}`, f.values);
   return rows;
 }
 
 export async function statusCounts() {
-  const { rows } = await pool.query(`select status, count(*)::int as n from applications group by status`);
+  const { rows } = await pool.query(`select status, count(*)::int as n from applications where deleted_at is null group by status`);
   return Object.fromEntries(rows.map(r => [r.status, r.n]));
 }
 
 export async function getApplication(id) {
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) return null;
-  const a = await pool.query(`select * from applications where id=$1`, [id]);
+  const a = await pool.query(`select * from applications where id=$1 and deleted_at is null`, [id]);
   if (!a.rows[0]) return null;
   const [h, f, m] = await Promise.all([
     pool.query(`select old_status,new_status,note,changed_by,created_at from status_history where application_id=$1 order by created_at desc, id desc`, [id]),
@@ -206,7 +208,7 @@ export async function updateStatus(id, status, note, email) {
   const client = await pool.connect();
   try {
     await client.query('begin');
-    const cur = await client.query('select status from applications where id=$1 for update', [id]);
+    const cur = await client.query('select status from applications where id=$1 and deleted_at is null for update', [id]);
     if (!cur.rows[0]) { await client.query('rollback'); return null; }
     await client.query(`update applications set status=$2,updated_at=now() where id=$1`, [id, status]);
     await client.query(`insert into status_history(application_id,old_status,new_status,note,changed_by) values($1,$2,$3,$4,$5)`, [id, cur.rows[0].status, status, note || null, email]);
@@ -217,7 +219,7 @@ export async function updateStatus(id, status, note, email) {
 
 export async function getFile(id) {
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) return null;
-  const { rows } = await pool.query(`select f.*,a.reference from application_files f join applications a on a.id=f.application_id where f.id=$1`, [id]);
+  const { rows } = await pool.query(`select f.*,a.reference from application_files f join applications a on a.id=f.application_id where f.id=$1 and a.deleted_at is null`, [id]);
   return rows[0] || null;
 }
 
@@ -243,4 +245,19 @@ export async function listAudit(limit = 200) {
     `select l.admin_email,l.action,l.detail,l.created_at,a.reference from audit_log l left join applications a on a.id=l.application_id
      order by l.created_at desc, l.id desc limit $1`, [Math.min(Math.max(+limit || 200, 1), 1000)]);
   return rows;
+}
+
+/* Verplaats of herstel geselecteerde dossiers atomair, inclusief auditregistratie. */
+export async function setApplicationTrash(ids, email, ip, restore = false) {
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const update = restore ? 'deleted_at=null,deleted_by=null' : 'deleted_at=now(),deleted_by=$2';
+    const current = restore ? 'is not null' : 'is null';
+    const {rows} = await client.query(`update applications set ${update} where id=any($1::uuid[]) and deleted_at ${current} returning id,reference`, restore ? [ids] : [ids,email]);
+    if (rows.length !== ids.length) { await client.query('rollback'); return null; }
+    for (const row of rows) await client.query('insert into audit_log(admin_email,action,application_id,detail,ip) values($1,$2,$3,$4,$5)', [email,restore?'dossier hersteld':'dossier gewist',row.id,row.reference,ip]);
+    await client.query('commit');
+    return rows;
+  } catch(e) { await client.query('rollback').catch(()=>{}); throw e; } finally { client.release(); }
 }

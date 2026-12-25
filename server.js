@@ -358,6 +358,17 @@ app.get('/api/admin/applications', requireAdmin(async (req, res) => res.json({
   items: await db.listApplications({ status: req.query.status, q: req.query.q, limit: req.query.limit }),
   counts: await db.statusCounts(),
 })));
+app.get('/api/admin/trash', requireAdmin(async (req,res) => res.json({
+  ok:true, items:await db.listApplications({ status:req.query.status, q:req.query.q, limit:500, trash:true }), counts:await db.statusCounts()
+}), ['administrator']));
+app.post('/api/admin/trash', express.json({limit:'8kb'}), requireAdmin(async (req,res) => {
+  const { ids, action, confirm } = req.body || {};
+  if(!Array.isArray(ids) || !ids.length || ids.length>100 || ids.some(id=>typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) || new Set(ids).size!==ids.length || !['trash','restore'].includes(action) || confirm!==true)
+    return res.status(400).json({error:'Ongeldige selectie of ontbrekende bevestiging.'});
+  const rows=await db.setApplicationTrash(ids,req.adminEmail,req.ip,action==='restore');
+  if(!rows) return res.status(409).json({error:'De selectie is gewijzigd. Vernieuw het overzicht.'});
+  res.json({ok:true,count:rows.length});
+}, ['administrator']));
 app.get('/api/admin/applications/:id', requireAdmin(async (req, res) => {
   const item = await db.getApplication(req.params.id);
   if (!item) return res.status(404).json({ ok: false, error: 'Dossier niet gevonden' });
@@ -371,7 +382,7 @@ app.post('/api/admin/applications/:id/status', express.json({ limit: '8kb' }), r
   if (!item) return res.status(404).json({ ok: false, error: 'Dossier niet gevonden' });
   const note = String(req.body?.note ?? '').replace(/\r/g, '').trim().slice(0, 2000);
   if (status === item.status && !note) return res.status(400).json({ ok: false, error: 'Kies een andere status of voeg een notitie toe.' });
-  await db.updateStatus(item.id, status, note, req.adminEmail);
+  if (await db.updateStatus(item.id, status, note, req.adminEmail) === null) return res.status(404).json({error:'Dossier niet gevonden.'});
   const notify = req.body?.notify === true;
   await db.audit(req.adminEmail, status === item.status ? 'notitie toegevoegd' : 'status gewijzigd', { applicationId: item.id, detail: `${STATUS[item.status]} → ${STATUS[status]}${notify ? ' (klant geïnformeerd)' : ''}`, ip: req.ip });
   if (notify) {
@@ -424,7 +435,7 @@ app.get('/api/admin/management', requireAdmin(async (req, res) => {
           and coalesce(f->>1,'') ~* '^(technische test|proefaanvraag|geautoriseerde integrale systeemtest)'
         )) as is_test
       from applications a
-      where ($1::int is null or a.created_at >= now() - $1::int * interval '1 day')
+      where a.deleted_at is null and ($1::int is null or a.created_at >= now() - $1::int * interval '1 day')
     ), cohort as (
       select * from marked where $2::boolean or not is_test
     ), backlog as (

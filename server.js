@@ -247,7 +247,7 @@ app.post('/api/aanvraag', express.json({ limit: '16mb' }), async (req, res) => {
   const replyTo = EMAIL_RE.test(String(b.replyTo || '').trim()) ? String(b.replyTo).trim() : '';
   const subject = oneLine(b.subject, 200) || `${FORMS[code]} ${ref}`;
   const applicant = findApplicant(fields, subject, replyTo);
-  const whatsappOptIn = b.whatsappOptIn === true && Boolean(applicant.phone);
+  const whatsappOptIn = whatsappConfigured() && b.whatsappOptIn === true && Boolean(applicant.phone);
 
   /* 1. Opslaan. Pas als de aanvraag veilig in de database staat, krijgt de klant een bevestiging. */
   let applicationId = null;

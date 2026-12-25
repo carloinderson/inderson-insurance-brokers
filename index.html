@@ -106,7 +106,7 @@ nav a:hover{background:var(--soft)}
    <li><a href="#klachten">Klachtenprocedure</a></li>
    <li><a href="#contact">Contact</a></li>
   </ul></nav>
-  <a class="btn b-navy" href="https://wa.me/5978944422" target="_blank" rel="noopener"><svg><use href="#i-wa"/></svg>Neem contact op</a>
+  <a class="btn b-navy" href="https://inderson.digital/#verzekeringen">Online aanvragen</a>
  </div>
 </header>
 
@@ -659,6 +659,7 @@ const LEGAL=['privacy','cookiebeleid','disclaimer'];
 const setHash=h=>{try{history.replaceState(null,'',h?'#'+h:location.pathname+location.search)}catch(e){}};
 function closeAll(){dialogs.forEach(d=>{if(d.open)d.close()})}
 function openKey(k){
+ if(FORMS[k]||k==='wam'||CONTACT[k]){location.assign('https://inderson.digital/#'+encodeURIComponent(k));return;}
  if(FORMS[k]){closeAll();$('#formTitle').textContent=FORMS[k][0];$('#formFrame').title=FORMS[k][0];$('#formFrame').src=FORMS[k][1];$('#formNew').href=FORMS[k][1];formDlg.dataset.key=k;formDlg.showModal();setHash(k);}
  else if(k==='wam'){closeAll();resetWam();wamDlg.dataset.key=k;wamDlg.showModal();$('#wam_naam').focus();setHash(k);}
  else if(CONTACT[k]){closeAll();resetCon(CONTACT[k]);conDlg.dataset.key=k;conDlg.showModal();$('#con_naam').focus();setHash(k);}

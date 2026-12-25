@@ -63,8 +63,17 @@
   /* Expliciete toestemming voor neutrale WhatsApp-bevestigingen en statusupdates.
      Het vakje komt vóór de verzendknop van ieder formulier met een telefoonveld, of op de plek van een
      element met het attribuut data-iib-wa-consent (meerstapsformulieren). */
+  // Release 1.0: automatic WhatsApp is intentionally deferred.
+  var AUTOMATIC_WHATSAPP = false;
   var CONSENT = '<input class="iib-wa-opt" type="checkbox" style="width:18px;height:18px;min-width:18px;margin:2px 0 0;padding:0;flex:none;appearance:auto;-webkit-appearance:checkbox"><span>Ik wil via WhatsApp een ontvangstbevestiging en statusupdates over deze aanvraag ontvangen. Er worden geen medische of andere gevoelige gegevens in het bericht vermeld.</span>';
   function consentLabel() {
+    if (!AUTOMATIC_WHATSAPP) {
+      var info = document.createElement('p');
+      info.className = 'iib-wa-consent';
+      info.style.cssText = 'margin:16px 0;font-size:14px;line-height:1.4;font-weight:400;text-align:left';
+      info.textContent = 'Uw telefoon- of WhatsApp-nummer wordt alleen geregistreerd voor eventueel persoonlijk contact. U ontvangt de ontvangstbevestiging en statusupdates per e-mail.';
+      return info;
+    }
     var label = document.createElement('label');
     label.className = 'iib-wa-consent';
     label.style.cssText = 'display:flex;gap:10px;align-items:flex-start;margin:16px 0;font-size:14px;line-height:1.4;font-weight:400;cursor:pointer;text-align:left';
@@ -73,16 +82,17 @@
   }
   function addWhatsAppConsent() {
     document.querySelectorAll('[data-iib-wa-consent]').forEach(function (slot) {
-      if (!slot.querySelector('.iib-wa-opt')) slot.appendChild(consentLabel());
+      if (!slot.querySelector('.iib-wa-consent')) slot.appendChild(consentLabel());
     });
     document.querySelectorAll('form').forEach(function (form) {
-      if (form.querySelector('.iib-wa-opt') || !form.querySelector('input[type="tel"]')) return;
+      if (form.querySelector('.iib-wa-consent') || !form.querySelector('input[type="tel"]')) return;
       var submit = form.querySelector('button[type="submit"],input[type="submit"]');
       if (submit) submit.parentNode.insertBefore(consentLabel(), submit);
     });
   }
   /* Alleen het vakje van het formulier dat nu in beeld is telt mee (de startpagina heeft er meerdere). */
   function waConsent() {
+    if (!AUTOMATIC_WHATSAPP) return false;
     return Array.prototype.some.call(document.querySelectorAll('.iib-wa-opt'), function (c) { return c.checked && c.getClientRects().length > 0; });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addWhatsAppConsent);

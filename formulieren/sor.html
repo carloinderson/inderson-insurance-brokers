@@ -269,7 +269,7 @@ button.lnk{padding:3px 8px;font-size:12.5px;color:var(--accent)}
 /* SOR keuze en standaardformulier */
 .sor-actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 12px}.sor-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 16px;border:1px solid #fff;border-radius:7px;font-size:15px;font-weight:650;text-decoration:none;line-height:1.2}.sor-actions .new{background:#fff;color:#0b2a4f}.sor-actions .mut{background:transparent;color:#fff}.sor-actions a:hover,.sor-actions a:focus-visible{outline:2px solid #8fb3dc;outline-offset:3px}.sor-intro{margin:12px 0 0;max-width:65ch;color:var(--band-muted);font-size:15px;line-height:1.5}.sor-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.sor-chips span{border:1px solid #8fb3dc;padding:4px 10px;border-radius:20px;font-size:13px;color:white}.sor-caution{text-align:center;background:#fff3d2;color:#6c4600;padding:10px 16px;font-size:14px;font-weight:650}.sor-declaration{color:var(--muted);max-width:80ch;font-size:14px;margin:0 0 12px}#stap1{scroll-margin-top:16px}@media(max-width:560px){.sor-actions a{width:100%;text-align:center}.sor-intro{font-size:14px}}
 </style>
-<script src="../assets/verzenden.js"></script>
+<script src="../assets/verzenden.js?v=sor5"></script>
 </head>
 <body>
 <div class="sor-caution" id="iib-sor-test" hidden>TESTOMGEVING — gebruik uitsluitend fictieve gegevens. Aanvragen worden niet in productie verwerkt.</div><script>if(location.hostname==="iib-staging-20261226.onrender.com")document.getElementById("iib-sor-test").hidden=false;</script>
@@ -749,6 +749,7 @@ $('submit').onclick=function(){
     btn.disabled=false;btn.textContent='Arbeiderslijst indienen';msg.className='msg err';
     msg.textContent='Verzenden is niet gelukt'+(reden?' ('+reden+')':'')+'. Uw gegevens staan nog in het formulier; probeer het opnieuw of neem contact met ons op.';
   }
+  mail._sor=payload;
   IIB.send('SOR',mail)
     .then(function(){
       clearDraft();

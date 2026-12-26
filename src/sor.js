@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 const ORIGIN = 'https://iib-staging-20261226.onrender.com';
 const DATABASE = 'iib_sor_staging_db_20261226';
 const HOST = 'dpg-dco4fhcs728c73fvnnk0-a';
-const DEMOS = new Set(['test@example.invalid','other@example.invalid']);
+const isFictitiousEmail = e => emailOK(e) && e.endsWith('.invalid');
 export const sorEnabled = (() => {
   try { const u = new URL(process.env.DATABASE_URL || '');
     return process.env.SOR_STAGING_ENABLED === '1' && process.env.MAIL_DRY_RUN === '1' && u.hostname === HOST && u.pathname === '/' + DATABASE && (process.env.APP_SECRET || '').length >= 32;
@@ -145,7 +145,7 @@ export function createSorRouter({pool,isReady,sendMail,from}){
   const e=email(req.body?.email); if(!emailOK(e))return fail(res,400,'Vul een geldig e-mailadres in.');
   if(await limit(pool,'start-ip:'+req.ip,20,900))return fail(res,429,'Te veel verzoeken. Probeer later.');
   const over=await limit(pool,'start-mail:'+e,4,900);
-  if(!over&&DEMOS.has(e)&&(await pool.query(eligibleSQL,[e])).rowCount){
+  if(!over&&isFictitiousEmail(e)&&(await pool.query(eligibleSQL,[e])).rowCount){
    const code=String(crypto.randomInt(100000,1000000)), hash=codeHash(e,code);
    const ins=await pool.query(`insert into sor_codes(email,code_hash,expires_at,attempts,issued_at) values($1,$2,now()+interval '10 minutes',0,now()) on conflict(email) do update set code_hash=excluded.code_hash,expires_at=excluded.expires_at,attempts=0,issued_at=now() where sor_codes.issued_at<now()-interval '60 seconds' returning email`,[e,hash]);
    if(ins.rowCount){

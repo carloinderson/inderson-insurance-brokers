@@ -47,6 +47,14 @@ create table if not exists sor_audit (
  id bigserial primary key, policy_id uuid references sor_policies(id), action text not null,
  actor text not null, mutation_id uuid references sor_mutations(id), created_at timestamptz not null default now()
 );
+-- Stap 6: beheerportaal, polisactivering en mutatieworkflow.
+alter table sor_policies add column if not exists activated_at timestamptz;
+alter table sor_policies add column if not exists activated_by text;
+alter table sor_mutations add column if not exists decisions jsonb not null default '{}'::jsonb;
+alter table sor_mutations add column if not exists updated_at timestamptz;
+alter table sor_mutations add column if not exists handled_by text;
+alter table sor_audit add column if not exists detail text;
+create index if not exists sor_mutations_status_idx on sor_mutations(status);
 `;
 const secret = process.env.APP_SECRET || '';
 const hmac = (kind,value) => crypto.createHmac('sha256',secret).update('iib-sor:'+kind+':'+value).digest('hex');
@@ -205,7 +213,8 @@ export function createSorRouter({pool,isReady,sendMail,from}){
    const royementen=b.royementen.map(r=>{const w=getWorker(r?.w),datum=validDate(r.datum,'Einddatum');const reden=required(r.reden,'Reden',40);if(!['Ontslag','Eigen vertrek','Einde contract','Pensioen','Overlijden','Overig'].includes(reden))throw error(400,'Ongeldige reden.');if(reden==='Overig'&&!text(r.toel))throw error(400,'Toelichting ontbreekt.');if(w.data.indienst&&datum.split('-').reverse().join('-')<w.data.indienst.split('-').reverse().join('-'))throw error(400,'Einddatum ligt voor indiensttreding.');return {w:w.id,datum,reden,toel:text(r.toel,500),vorige:w.data}});
    const wijzigingen=b.wijzigingen.map(r=>{const w=getWorker(r?.w),functie=text(r.functie),loon=r.loon?wage(r.loon):'';if(!functie&&!loon)throw error(400,'Functie of loon ontbreekt.');if(functie&&functie.toLowerCase()===String(w.data.functie).toLowerCase())throw error(400,'Functie is niet gewijzigd.');return {w:w.id,datum:validDate(r.datum,'Ingangsdatum'),functie,loon,gk_bron:'beoordelen',vorige:w.data}});
    const aanmeldingen=b.aanmeldingen.map(x=>worker(x,{mutation:true}));
-   const pending=(await c.query("select payload from sor_mutations where policy_id=$1 and status in ('nieuw','in_behandeling','deels_verwerkt')",[p.id])).rows.flatMap(r=>r.payload.aanmeldingen||[]);
+   // Alleen nog niet beoordeelde aanmeldingen tellen mee; goedgekeurde staan al op de lijst, afgewezen mogen opnieuw.
+   const pending=(await c.query("select payload,decisions from sor_mutations where policy_id=$1 and status in ('nieuw','in_behandeling','deels_verwerkt')",[p.id])).rows.flatMap(r=>(r.payload.aanmeldingen||[]).filter((_,i)=>!r.decisions?.['aan:'+i]));
    uniqueWorkers(aanmeldingen,[...rows.map(w=>w.data),...pending]);
    const id=crypto.randomUUID(),ref='SOR-MUT-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+id.slice(0,8).toUpperCase();
    const payload={ondertekenaar:signer,royementen,wijzigingen,aanmeldingen,verklaring:'Ik heb de slotverklaring gelezen, verklaar alle gegevens naar waarheid te hebben ingevuld en ga akkoord. Deze digitale bevestiging geldt als mijn handtekening.'};

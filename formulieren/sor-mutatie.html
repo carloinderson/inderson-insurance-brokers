@@ -309,7 +309,7 @@ table.bt.mt{min-width:860px}table.bt.mt td:nth-child(6){max-width:190px}table.bt
     </div>
   </div>
 </header>
-<div class="demo" id="demo" hidden><div class="wrap"><strong>TESTOMGEVING — uitsluitend fictieve gegevens.</strong> Er wordt geen e-mail verstuurd en geen dossier opgeslagen. Test met <b>test@example.invalid</b> en de demonstratiecode <b>123456</b>. De beveiligde e-mailkoppeling volgt in stap 5.</div></div>
+<div class="demo" id="demo" hidden><div class="wrap"><strong>TESTOMGEVING — uitsluitend fictieve gegevens.</strong> Mutaties worden uitsluitend in de testdatabase opgeslagen. Gebruik <b>test@example.invalid</b> of <b>other@example.invalid</b>; de eenmalige proefcode staat in de afgeschermde Render-logs. Er gaat geen echte e-mail uit.</div></div>
 
 <div class="tally" id="tally" hidden>
   <div class="wrap">
@@ -326,7 +326,7 @@ table.bt.mt{min-width:860px}table.bt.mt td:nth-child(6){max-width:190px}table.bt
 
   <!-- 1. Inloggen -->
   <section class="card login" id="v-login" hidden>
-    <div class="card-h"><h2>Inloggen</h2><p>In de uiteindelijke versie gebruikt u het e-mailadres van uw oorspronkelijke SOR-aanvraag en ontvangt u een eenmalige code. In deze test gebruikt u uitsluitend het demonstratieadres.</p></div>
+    <div class="card-h"><h2>Inloggen</h2><p>Gebruik het e-mailadres dat bij uw geactiveerde SOR-polis hoort. Alleen fictieve testadressen zijn toegestaan.</p></div>
     <div class="card-b">
       <div class="logingrid">
         <div class="lbox">
@@ -334,7 +334,7 @@ table.bt.mt{min-width:860px}table.bt.mt td:nth-child(6){max-width:190px}table.bt
           <button type="button" class="primary" id="btn-code">Code versturen</button>
         </div>
         <div class="lbox dis" id="code-box">
-          <label class="f" for="code">Voer uw code in<small>De demonstratiecode van 6 cijfers</small><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" disabled></label>
+          <label class="f" for="code">Voer uw code in<small>De eenmalige code van 6 cijfers</small><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" disabled></label>
           <button type="button" class="primary" id="btn-open" disabled>Inloggen</button>
         </div>
       </div>
@@ -348,6 +348,8 @@ table.bt.mt{min-width:860px}table.bt.mt td:nth-child(6){max-width:190px}table.bt
     <div class="card-b"></div>
   </section>
 
+  <div id="v-polissen" class="card" hidden><div class="card-h"><h2>Kies uw SOR-polis</h2><p>Open de werknemerslijst voor de gewenste polis.</p></div><div class="card-b"><label class="f" for="policy-select">Polis<select id="policy-select"></select></label><button type="button" class="primary" id="open-policy">Open werknemerslijst</button><p class="msg" id="policy-msg"></p></div></div>
+  <p id="session-actions" hidden><button type="button" id="other-policy">Andere polis</button> <button type="button" id="sor-logout">Uitloggen</button></p>
   <!-- 2. Lijst -->
   <div id="v-lijst" hidden>
     <section class="card">
@@ -394,7 +396,7 @@ table.bt.mt{min-width:860px}table.bt.mt td:nth-child(6){max-width:190px}table.bt
   <!-- 3. Controleren en indienen -->
   <div id="v-controle" hidden>
     <section class="card rv">
-      <div class="card-h"><h2>Controleren en indienen</h2><p>Controleer de mutaties. U kunt nog aanpassen of verwijderen. Indienen simuleert de ontvangst door Inderson Insurance Brokers N.V.</p></div>
+      <div class="card-h"><h2>Controleren en indienen</h2><p>Controleer de mutaties. U kunt nog aanpassen of verwijderen. Indienen slaat de mutatie op in het testregister, in afwachting van beoordeling.</p></div>
       <div class="card-b" id="rv-body"></div>
     </section>
     <section class="card">
@@ -420,7 +422,7 @@ table.bt.mt{min-width:860px}table.bt.mt td:nth-child(6){max-width:190px}table.bt
     <h2>Testmutaties ontvangen</h2>
     <p>Uw mutatienummer is <span class="ref" id="k-nr"></span>.</p>
     <p id="k-sam"></p>
-    <p class="hint">In deze demonstratie wordt geen e-mail of WhatsApp verstuurd, en geen echte arbeiderslijst bijgewerkt. In de definitieve versie ontvangt u een bevestiging per e-mail; de mutatie wordt pas na controle verwerkt.</p>
+    <p class="hint">De testmutatie is geregistreerd; er wordt geen echte e-mail of WhatsApp verstuurd. De arbeiderslijst wordt pas na controle definitief gewijzigd.</p>
     <p><button type="button" id="btn-opnieuw-lijst">Lijst opnieuw openen</button></p>
   </section>
 
@@ -442,7 +444,7 @@ table.bt.mt{min-width:860px}table.bt.mt td:nth-child(6){max-width:190px}table.bt
 <script>
 (function(){
 if(location.hostname!=='iib-staging-20261226.onrender.com'){document.body.innerHTML='<main class="wrap"><h1>Deze testpagina is niet beschikbaar.</h1><p>Gebruik uitsluitend de geïsoleerde testomgeving.</p></main>';return}
-var demoCount=0, demoCodeRequested=false;
+var activePolicy=null, idem=null;
 var REDENEN = ['Ontslag','Eigen vertrek','Einde contract','Pensioen','Overlijden','Overig'];
 var NF = ['naam','voornaam','geb','g','id','adres','huisnr','functie','loon','indienst'];
 var NL = {naam:'Naam',voornaam:'Voornaam',geb:'Geboortedatum',g:'Geslacht',id:'ID-nummer',adres:'Adres',huisnr:'Huisnummer',functie:'Functie',loon:'Loon/salaris',indienst:'Datum in dienst'};
@@ -530,6 +532,7 @@ function tellingen(){
 function telTekst(t){return t.roy+' royement'+(t.roy===1?'':'en')+' · '+t.aanm+' aanmelding'+(t.aanm===1?'':'en')+' · '+t.wijz+' wijziging'+(t.wijz===1?'':'en')}
 function show(view){
   S.view=view;
+  $('v-polissen').hidden=view!=='polissen';$('session-actions').hidden=!S.sessie;
   $('v-login').hidden=view!=='login';$('v-ongeldig').hidden=view!=='ongeldig';
   $('v-lijst').hidden=view!=='lijst';$('v-controle').hidden=view!=='controle';$('v-klaar').hidden=view!=='klaar';
   $('tally').hidden=!(view==='lijst'||view==='controle');
@@ -545,28 +548,26 @@ function cooldown(sec){var b=$('btn-opnieuw');b.disabled=true;clearInterval(cdT)
   cdT=setInterval(function(){sec--;$('cooldown').textContent=sec>0?'(over '+sec+' s)':'';if(sec<=0){clearInterval(cdT);b.disabled=false}},1000)}
 function codeBox(aan){$('code-box').classList.toggle('dis',!aan);$('code').disabled=!aan;$('btn-open').disabled=!aan}
 function loginEmail(){return $('login-email').value.trim().toLowerCase()}
-function vraagCode(){
-  var e=loginEmail(),msg=$('login-msg');
-  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){msg.className='msg err';msg.textContent='Vul het e-mailadres in waarmee de arbeiderslijst is ingediend.';$('login-email').focus();return}
-  if(e!=='test@example.invalid'){msg.className='msg err';msg.textContent='Gebruik uitsluitend test@example.invalid. Er worden geen echte e-mails verzonden.';return}
-  msg.className='msg';msg.textContent='Bezig met simuleren…';$('btn-code').disabled=true;
-  var klaar=function(){
-    $('btn-code').disabled=false;$('btn-code').textContent='Nieuwe code';codeBox(true);$('opnieuw-rij').hidden=false;
-    msg.className='msg ok';msg.textContent='Testcode beschikbaar: 123456. Er is geen e-mail verstuurd.';demoCodeRequested=true;
-    $('code').value='';$('code').focus();cooldown(60);
-  };
-  setTimeout(klaar,300);
+async function sorApi(path,body){var r=await fetch('/api/sor'+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});var j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'Het testregister is tijdelijk niet beschikbaar.');return j}
+async function vraagCode(){
+ var e=loginEmail(),msg=$('login-msg');if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){msg.className='msg err';msg.textContent='Vul een geldig e-mailadres in.';return}
+ if($('btn-code').disabled)return;$('btn-code').disabled=true;msg.textContent='Code aanvragen…';msg.className='msg';
+ try{var j=await sorApi('/login/start',{email:e});codeBox(true);$('opnieuw-rij').hidden=false;msg.className='msg ok';msg.textContent=j.message;$('code').value='';$('code').focus();cooldown(60)}catch(e){msg.className='msg err';msg.textContent=e.message}finally{$('btn-code').disabled=false}
 }
-function controleerCode(){
-  var c=$('code').value.replace(/\D/g,''),msg=$('login-msg');
-  if(c.length!==6){msg.className='msg err';msg.textContent='Vul de code van 6 cijfers in.';$('code').focus();return}
-  $('btn-open').disabled=true;msg.className='msg';msg.textContent='Bezig met controleren…';
-  setTimeout(function(){$('btn-open').disabled=false;if(demoCodeRequested&&loginEmail()==='test@example.invalid'&&c==='123456'){demoCodeRequested=false;msg.textContent='';laadData(demoData())}else{msg.className='msg err';msg.textContent='Onjuiste testcode. Vraag de testcode aan en gebruik 123456.'}},300);
+async function controleerCode(){
+ var c=$('code').value.trim(),msg=$('login-msg');if(!/^\d{6}$/.test(c)||$('btn-open').disabled)return;
+ $('btn-open').disabled=true;msg.className='msg';msg.textContent='Code controleren…';
+ try{await sorApi('/login/verify',{email:loginEmail(),code:c});S.sessie=true;msg.textContent='';await choosePolicy()}catch(e){msg.className='msg err';msg.textContent=e.message}finally{$('btn-open').disabled=false}
 }
+async function choosePolicy(){var j=await sorApi('/policies');var list=j.policies||[],sel=$('policy-select');sel.replaceChildren();list.forEach(function(p){var op=document.createElement('option');op.value=p.id;op.textContent=p.policy_number+' — '+p.company;sel.appendChild(op)});if(list.length===1){await openPolicy(list[0].id);return}show('polissen');$('open-policy').disabled=!list.length;$('policy-msg').textContent=list.length?'':'Geen actieve polis gevonden.'}
+async function openPolicy(id){if(!id)return;try{var j=await sorApi('/policies/'+encodeURIComponent(id)+'/workers');activePolicy=id;idem=crypto.randomUUID();S.muts={};S.nieuw=[];S.zoek='';S.dirty=false;S.showErr=false;['o-naam','o-functie'].forEach(function(i){$(i).value=''});$('o-akkoord').checked=false;laadData(j.data)}catch(e){$('policy-msg').textContent=e.message;toast(e.message)}}
 $('btn-code').onclick=vraagCode;$('btn-opnieuw').onclick=vraagCode;$('btn-open').onclick=controleerCode;
 $('login-email').addEventListener('keydown',function(e){if(e.key==='Enter')vraagCode()});
 $('code').addEventListener('keydown',function(e){if(e.key==='Enter')controleerCode()});
-$('code').addEventListener('input',function(){var v=this.value.replace(/\D/g,'').slice(0,6);if(v!==this.value)this.value=v;if(v.length===6)controleerCode()});
+$('code').addEventListener('input',function(){var v=this.value.replace(/\D/g,'').slice(0,6);if(v!==this.value)this.value=v;});
+$('open-policy').onclick=function(){openPolicy($('policy-select').value)};
+$('other-policy').onclick=async function(){if(S.dirty&&tellingen().tot&&!confirm('Niet-ingediende wijzigingen verlaten?'))return;try{await choosePolicy()}catch(e){toast(e.message)}};
+$('sor-logout').onclick=async function(){if(S.dirty&&tellingen().tot&&!confirm('Niet-ingediende wijzigingen verlaten?'))return;try{await sorApi('/logout',{});S.sessie=null;S.dirty=false;location.reload()}catch(e){toast(e.message)}};
 
 /* ---------- gegevens laden ---------- */
 function laadData(d){
@@ -759,7 +760,7 @@ function checkVerklaring(){
 }
 ['o-naam','o-functie'].forEach(function(id){$(id).addEventListener('input',function(){if(this.classList.contains('has-err'))checkVerklaring()})});
 $('o-akkoord').onchange=function(){if(document.querySelector('.ferr[data-for="o-akkoord"]').textContent)checkVerklaring()};
-$('btn-indienen').onclick=function(){
+$('btn-indienen').onclick=async function(){
   var bad=checkVerklaring(),msg=$('submit-msg');msg.className='msg err';
   if(bad.length){msg.textContent='Vul de verklaring volledig in.';$(bad[0]).focus();return}
   var t=tellingen();if(!t.tot){msg.textContent='Er zijn geen mutaties om in te dienen.';return}
@@ -771,12 +772,13 @@ $('btn-indienen').onclick=function(){
   Object.keys(S.muts).forEach(function(w){var m=S.muts[w];
     if(m.type==='roy')payload.royementen.push({w:w,datum:m.datum,reden:m.reden,toel:m.toel});
     else{var o={w:w,datum:m.datum,functie:String(m.functie||'').trim(),loon:String(m.loon||'').trim()};if(o.functie){var g=gkVelden(o.functie,m.gk_h);o.gk=g.gk;o.gk_omschrijving=g.gk_omschrijving;o.gk_bron=g.gk_bron}payload.wijzigingen.push(o)}});
-  var nu=new Date(),pad=function(n){return (n<10?'0':'')+n},mutnr='TEST-MUT-'+String(nu.getFullYear()).slice(2)+pad(nu.getMonth()+1)+pad(nu.getDate())+'-'+pad(++demoCount),dt=fmt(nu)+' '+pad(nu.getHours())+':'+pad(nu.getMinutes());
-  Object.keys(S.muts).forEach(function(w){if(byId[w])byId[w].p=true});
-  S.muts={};S.nieuw=[];['o-naam','o-functie'].forEach(function(id){$(id).value=''});$('o-akkoord').checked=false;S.showErr=false;S.dirty=false;
-  $('k-nr').textContent=mutnr;$('k-sam').textContent=telTekst(t)+' · gesimuleerd op '+dt+' · niet verzonden of opgeslagen';show('klaar');window.scrollTo(0,0);msg.textContent='';
+  var btn=$('btn-indienen');if(btn.disabled)return;btn.disabled=true;msg.textContent='Bezig met opslaan…';msg.className='msg';
+  try{payload.idempotencyKey=idem;var j=await sorApi('/policies/'+encodeURIComponent(activePolicy)+'/mutations',payload);
+    S.muts={};S.nieuw=[];['o-naam','o-functie'].forEach(function(id){$(id).value=''});$('o-akkoord').checked=false;S.showErr=false;S.dirty=false;
+    $('k-nr').textContent=j.reference;$('k-sam').textContent=telTekst(t)+' · opgeslagen in testregister, wacht op controle';show('klaar');window.scrollTo(0,0);msg.textContent='';
+  }catch(e){msg.className='msg err';msg.textContent=e.message}finally{btn.disabled=false}
 };
-$('btn-opnieuw-lijst').onclick=function(){renderLijst();renderNieuw();show('lijst')};
+$('btn-opnieuw-lijst').onclick=function(){openPolicy(activePolicy)};
 window.addEventListener('beforeunload',function(e){if(S.dirty&&tellingen().tot&&S.view!=='klaar'){e.preventDefault();e.returnValue=''}});
 
 /* ---------- gevarenklasse (automatische indeling op basis van functie) ----------
@@ -813,21 +815,6 @@ function koppelingVoor(functie,h){
 function gkVelden(functie,h){var g=koppelingVoor(functie,h)||{};return {gk:g.k==null?'':String(g.k),gk_omschrijving:g.oms||'',gk_bron:g.bron||'beoordelen'}}
 
 /* ---------- start ---------- */
-function demoData(){
-  var rows=[
-    ['Voorbeeld','Anand','14-03-1988','M','Magazijnmedewerker','01-02-2024',false],
-    ['Proefdag','Shanti','02-11-1994','V','Administratief medewerker','01-02-2024',false],
-    ['Testman','Rudi','21-07-1979','M','Chauffeur','01-02-2024',false],
-    ['Monster','Lisa','09-05-1999','V','Kassière','15-06-2025',true],
-    ['Steekproef','Ravi','30-01-1985','M','Beveiliger','01-02-2024',false],
-    ['Ontwerp','Naomi','17-08-1991','V','Receptioniste','03-03-2025',false],
-    ['Concept','Marlon','05-12-1982','M','Heftruckchauffeur','01-02-2024',false],
-    ['Schets','Priya','23-04-1996','V','Boekhouder','10-09-2025',false]
-  ];
-  return {klant:{bedrijf:'Voorbeeld Handelmaatschappij N.V.',polis:'SOR-0000123',bijgewerkt:'14-10-2026'},
-    werknemers:rows.map(function(r,i){return {w:'W00000'+(i+1),n:r[0],v:r[1],b:r[2],g:r[3],f:r[4],i:r[5],p:r[6]}}),
-    instellingen:{maxTerug:30,vragenWa:'+597 894 4422',vragenEmail:'info@indersoninsurancebrokers.com'}};
-}
 $('demo').hidden=false;
 show('login');
 })();

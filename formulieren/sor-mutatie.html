@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow">
+<title>Mutatie arbeiderslijst SOR</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: bordeaux kop met logo, plakkende telbalk, lijst met actieve verzekerden, verzamelbalk onderaan, daarna controleren en indienen. */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --surface-2:#f7f9fb; --ink:#14202e; --muted:#5b6777; --line:#d9e0e8;
+  --band:#0b2a4f; --brand-blue:#8fb3dc; --band-ink:#ffffff; --band-muted:#c3d3e6; --accent:#0b2a4f; --accent-soft:#e6edf5;
+  --warn:#9a5b00; --warn-soft:#fdf3e1; --err:#b42318; --err-soft:#fdecea; --ok:#1d7448; --ok-soft:#e7f4ec;
+  --font:"Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e141b; --surface:#151d27; --surface-2:#202b39; --ink:#e8edf4; --muted:#aebacf; --line:#344255;
+  --band:#0b2a4f; --brand-blue:#8fb3dc; --band-ink:#f4f7fc; --band-muted:#c3d3e6; --accent:#8fb3dc; --accent-soft:#203650;
+  --warn:#e8b25c; --warn-soft:#2c2414; --err:#f08b80; --err-soft:#331a19; --ok:#6fcf9b; --ok-soft:#14291e; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e141b; --surface:#151d27; --surface-2:#202b39; --ink:#e8edf4; --muted:#aebacf; --line:#344255;
+  --band:#0b2a4f; --brand-blue:#8fb3dc; --band-ink:#f4f7fc; --band-muted:#c3d3e6; --accent:#8fb3dc; --accent-soft:#203650;
+  --warn:#e8b25c; --warn-soft:#2c2414; --err:#f08b80; --err-soft:#331a19; --ok:#6fcf9b; --ok-soft:#14291e; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.5;margin:0}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+/* kop */
+header.band{background:var(--band);color:var(--band-ink)}
+header.band .wrap{padding-block:26px 30px;display:flex;flex-wrap:wrap;gap:20px 40px;justify-content:space-between;align-items:flex-end}
+header.band .brand{display:flex;align-items:center;gap:20px;min-width:0}
+.logo{flex:none;width:200px;height:96px;border-radius:10px;background:#ffffff;display:grid;place-items:center;overflow:hidden;padding:6px 10px}
+.logo img{width:100%;height:100%;object-fit:contain;display:block}
+.vbar{flex:none;align-self:stretch;width:3px;border-radius:2px;background:var(--brand-blue)}
+.brand-txt{min-width:0}
+.eyebrow{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--band-muted);font-weight:600}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.1;margin:6px 0 6px;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+.sub{color:var(--band-muted);max-width:60ch;margin:0}
+.meta{display:grid;grid-template-columns:auto auto;gap:4px 18px;font-size:14px;margin:0}
+.meta dt{color:var(--band-muted);text-align:right}.meta dd{margin:0;font-family:var(--mono);font-weight:500}
+@media (max-width:560px){.logo{width:112px;height:54px;padding:4px 6px}header.band .brand{gap:14px;align-items:flex-start}}
+.demo{background:var(--warn-soft);color:var(--warn);border-bottom:1px solid var(--line)}
+.demo .wrap{padding-block:10px;font-size:14px}
+/* telbalk */
+.tally{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.tally .wrap{padding-block:12px;display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center}
+.t{display:flex;align-items:baseline;gap:8px}
+.t b{font-family:var(--mono);font-size:22px;font-weight:500;font-variant-numeric:tabular-nums}
+.t span{color:var(--muted);font-size:13px}
+.t.pend b{color:var(--warn)}
+.tally .note{margin-left:auto;font-size:13px;color:var(--muted)}
+main .wrap{padding-block:26px 120px;display:grid;gap:24px}
+section.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;min-width:0}
+.card-h{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;padding:18px 20px 0}
+.card-h h2{font-size:19px;margin:0;font-weight:650}
+.card-h p{margin:0;color:var(--muted);font-size:14px;flex-basis:100%;max-width:80ch}
+.card-b{padding:16px 20px 20px}
+/* formulierelementen */
+label.f{display:grid;gap:5px;font-size:13px;font-weight:600;color:var(--ink)}
+label.f small{font-weight:400;color:var(--muted)}
+.req::after{content:" *";color:var(--err)}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:9px 10px;width:100%;min-width:0}
+textarea{resize:vertical;min-height:40px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.has-err{border-color:var(--err)!important;background:var(--err-soft)!important}
+.ferr{color:var(--err);font-weight:500;font-size:12px;min-height:0}
+button{font:inherit;font-weight:600;font-size:14px;border-radius:6px;padding:8px 14px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+button:hover{background:var(--surface-2)}
+button.primary{background:var(--band);border-color:var(--band);color:var(--band-ink)}
+button.primary:hover{filter:brightness(1.12)}
+button.ghost{border-color:transparent;color:var(--muted)}
+button.link{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline;font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+.hint{font-size:13px;color:var(--muted)}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+/* inloggen */
+.login{max-width:520px;margin:0 auto}
+.login .card-b{display:grid;gap:14px}
+.codebox{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.codebox input{font-family:var(--mono);font-size:24px;letter-spacing:.35em;text-align:center;max-width:220px}
+.msg{font-size:14px}.msg.err{color:var(--err)}.msg.ok{color:var(--ok)}
+/* lijst */
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.bar .grow{flex:1}
+.search{max-width:320px}
+.tblwrap{overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
+table.lst{min-width:760px}
+thead th{position:sticky;top:0;z-index:2;background:var(--band);color:var(--band-ink);font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;font-weight:600;text-align:left;padding:10px 8px;white-space:nowrap}
+thead th.act{text-align:center;width:112px}
+thead th button.sort{border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;padding:0;cursor:pointer}
+tbody td{border-bottom:1px solid var(--line);padding:8px 8px;vertical-align:middle}
+tbody tr.emp:nth-of-type(even) td{background:var(--surface-2)}
+tbody tr.emp.sel td{background:var(--accent-soft)}
+td.nr{font-family:var(--mono);color:var(--muted);text-align:right;width:48px;font-variant-numeric:tabular-nums}
+td.b{font-weight:600}
+td.act{text-align:center}
+.tog{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;cursor:pointer;padding:5px 9px;border-radius:6px;border:1px solid var(--line);background:var(--surface);user-select:none}
+.tog input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.tog.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.tog.dis{opacity:.4;cursor:not-allowed}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:var(--warn-soft);color:var(--warn)}
+tr.sub td{background:var(--accent-soft)!important;border-bottom:2px solid var(--accent);padding:12px 14px 16px}
+.subgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 16px;align-items:start}
+.subtitle{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:8px}
+.callout{grid-column:1/-1;padding:10px 12px;border-radius:6px;font-size:13.5px;background:var(--warn-soft);color:var(--warn)}
+.callout.err{background:var(--err-soft);color:var(--err)}
+.callout strong{font-weight:700}
+.empty{padding:28px 16px;text-align:center;color:var(--muted)}
+/* aanmeldingen */
+table.nw{min-width:1180px}
+table.nw tbody td{padding:3px 3px}
+table.nw tbody td input,table.nw tbody td select{border-color:transparent;background:transparent;padding:7px 6px;border-radius:4px}
+table.nw tbody td input:hover,table.nw tbody td select:hover{border-color:var(--line)}
+td input.c-err,td select.c-err{background:var(--err-soft)!important;border-color:var(--err)!important}
+td input.c-warn{background:var(--warn-soft)!important;border-color:var(--warn)!important}
+button.del{border:0;background:transparent;color:var(--muted);padding:6px 9px;font-size:18px;line-height:1}
+button.del:hover{color:var(--err);background:var(--err-soft)}
+.fn{margin:12px 0 0;font-size:13px;line-height:1.55;color:var(--muted);max-width:110ch;padding:10px 14px;border-left:3px solid var(--line);background:var(--surface-2);border-radius:0 6px 6px 0}
+.fn strong{color:var(--ink);font-weight:600}
+thead th sup{font-size:9px;margin-left:1px}
+/* verzamelbalk */
+.basket{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--surface);border-top:2px solid var(--accent);box-shadow:0 -6px 18px rgba(0,0,0,.08);padding-bottom:env(safe-area-inset-bottom,0px)}
+.basket .wrap{padding-block:12px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.basket .sum{font-weight:600}
+.basket .sum span{font-family:var(--mono)}
+.basket .grow{flex:1}
+/* controleren */
+.rv h3{font-size:15px;margin:0 0 8px;display:flex;gap:8px;align-items:baseline}
+.rv h3 .n{font-family:var(--mono);color:var(--muted);font-weight:500}
+.rv table{min-width:640px}
+.rv thead th{position:static}
+.rv td.ops{white-space:nowrap;text-align:right}
+.rv td.ops button{margin-left:6px;padding:5px 10px;font-size:13px}
+.rv .grp{display:grid;gap:8px}
+.rv .grp+.grp{margin-top:22px}
+.flag{color:var(--warn);font-size:12.5px;font-weight:600}
+.decl{display:flex;gap:12px;align-items:flex-start;font-size:14px;max-width:80ch}
+.decl input{width:20px;height:20px;margin-top:2px;flex:none;accent-color:var(--accent)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 18px;margin-bottom:16px}
+.submitrow{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
+.submitrow button.primary{padding:12px 22px;font-size:15px}
+.done{background:var(--ok-soft);border:1px solid var(--ok);border-radius:10px;padding:22px 24px}
+.done h2{margin:0 0 6px;color:var(--ok);font-size:20px}
+.done .ref{font-family:var(--mono);font-size:20px;font-weight:500}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:calc(100% - 32px);display:flex;gap:12px;align-items:center}
+.toast button{padding:4px 10px;font-size:13px;background:transparent;color:var(--bg);border-color:var(--muted)}
+/* hulp */
+footer{color:var(--muted);font-size:12.5px}
+footer .wrap{padding-block:0 32px;display:grid;gap:18px}
+.help{display:flex;flex-wrap:wrap;gap:16px 22px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 20px}
+.qr{flex:none;width:132px;height:132px;background:#ffffff;padding:8px;border-radius:8px;border:1px solid var(--line);image-rendering:pixelated}
+.help-txt{min-width:200px;flex:1}
+.help h2{margin:0 0 4px;font-size:17px;color:var(--ink);font-weight:650}
+.help p{margin:0;font-size:14px;color:var(--muted);max-width:60ch}
+.help-nr{margin-top:8px!important}
+.help-nr a{color:var(--accent);font-weight:600;font-family:var(--mono);text-decoration:none;border-bottom:1px solid currentColor}
+.legal{margin:0}
+@media (max-width:640px){.tally .note{margin-left:0}.card-h,.card-b{padding-left:14px;padding-right:14px}}
+/* medewerkersknoppen in de kopband (alleen Inderson Insurance Brokers N.V.) */
+[hidden]{display:none!important}
+@media (min-width:900px){header.band .wrap{flex-wrap:nowrap}header.band .brand{flex:1 1 auto}.meta-col{flex:none}}
+td.act button{background:transparent;white-space:nowrap}
+.om{font-size:12px;color:var(--muted);margin-top:2px;max-width:340px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta-col{display:grid;gap:14px;justify-items:end}
+.staff{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.sbtn{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.1);color:var(--band-ink);border:1px solid rgba(255,255,255,.45);font-size:13px;padding:7px 12px;border-radius:999px;white-space:nowrap}
+.sbtn:hover{background:rgba(255,255,255,.2)}
+.sbtn svg{width:13px;height:13px;flex:none}
+.sbtn.open svg.lock{display:none}.sbtn:not(.open) svg.unl{display:none}
+@media (max-width:640px){.meta-col{justify-items:start}.staff{justify-content:flex-start}}
+/* dialogen */
+dialog.sr{border:0;padding:0;border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 24px 60px rgba(0,0,0,.28);max-width:calc(100vw - 24px)}
+dialog.sr::backdrop{background:rgba(20,10,12,.55)}
+dialog.gate{width:420px}
+dialog.panel{width:1180px;height:min(88vh,900px);display:none;flex-direction:column}
+dialog.panel[open]{display:flex}
+.dh{background:var(--band);color:var(--band-ink);padding:16px 20px;display:flex;gap:12px;align-items:flex-start}
+.dh .t1{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--band-muted);font-weight:600}
+.dh h2{margin:2px 0 0;font-size:21px;font-weight:700}
+.dh .x{margin-left:auto;background:transparent;border:1px solid rgba(255,255,255,.4);color:var(--band-ink);padding:4px 10px;font-size:18px;line-height:1}
+.db{padding:18px 20px;overflow:auto;flex:1;min-height:0}
+.gate .db{display:grid;gap:12px}
+.gate p{margin:0;color:var(--muted);font-size:14px}
+.gate .row{display:flex;gap:8px}
+.gate .row button{flex:none}
+.gate .ferr{min-height:18px}
+.tabs{display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--muted);padding:12px 12px 10px}
+.tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.tabs .cnt{font-family:var(--mono);font-size:12px;margin-left:5px;opacity:.8}
+.kpis{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:9px 14px;min-width:110px;background:var(--surface)}
+.kpi b{display:block;font-family:var(--mono);font-size:20px;font-weight:500;font-variant-numeric:tabular-nums}
+.kpi span{font-size:12px;color:var(--muted)}
+.kpi.w b{color:var(--warn)}.kpi.ok b{color:var(--ok)}
+.kdist{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 16px;align-items:center;font-size:12.5px;color:var(--muted)}
+.kpill{display:inline-flex;gap:6px;align-items:center;border-radius:999px;background:var(--accent-soft);color:var(--accent);padding:3px 10px;font-weight:600}
+.kpill i{font-style:normal;font-family:var(--mono)}
+.kpill.b{background:var(--warn-soft);color:var(--warn)}
+table.gt{min-width:0;width:100%;font-size:13.5px}
+table.gt th{position:sticky;top:-18px;background:var(--surface-2);color:var(--muted);text-transform:uppercase;font-size:11px;letter-spacing:.08em;font-weight:600;padding:9px 8px;text-align:left;border-bottom:1px solid var(--line);z-index:1}
+table.gt td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.gt tr.beo td{background:var(--warn-soft)}
+table.gt td.n{font-family:var(--mono);color:var(--muted);text-align:right;width:38px}
+.fx{font-weight:600}
+.tw{font-family:var(--mono);font-size:12px;background:var(--surface-2);border:1px solid var(--line);border-radius:4px;padding:1px 6px;white-space:nowrap}
+.kbig{display:inline-block;min-width:34px;text-align:center;padding:3px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-family:var(--mono)}
+.st{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.st.a{background:var(--ok-soft);color:var(--ok)}.st.b{background:var(--warn-soft);color:var(--warn)}.st.h{background:var(--accent-soft);color:var(--accent)}
+a.wl{color:var(--ink);text-decoration:none;border-bottom:1px dotted var(--muted)}
+a.wl:hover{color:var(--accent);border-color:var(--accent)}
+table.gt select{font-size:12.5px;padding:5px 6px;max-width:250px}
+.empty{padding:28px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:8px}
+.wtools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.wtools input{max-width:320px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:7px 12px;font-size:13px}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+.kgroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+.kg{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.kg h3{margin:0;display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--surface-2);border-bottom:1px solid var(--line);font-size:14px}
+.kg h3 .kbig{font-size:15px}
+.kg h3 small{margin-left:auto;font-weight:500;color:var(--muted);font-size:12px}
+.kg ul{list-style:none;margin:0;padding:4px 0}
+.kg li{padding:6px 12px;font-size:13px;display:flex;gap:8px;align-items:baseline}
+.kg li .o{flex:1}
+.kg li.used{background:var(--accent-soft)}
+.kg li .u{font-family:var(--mono);font-size:11.5px;color:var(--accent);font-weight:600;white-space:nowrap}
+.kg li.hl,table.gt tr.hl td{outline:2px solid var(--accent);outline-offset:-2px}
+.src{margin-top:16px;font-size:12.5px;color:var(--muted);line-height:1.55;max-width:110ch}
+.bo-note{display:grid;gap:10px;max-width:72ch;font-size:14.5px}
+.bo-note ol{margin:0;padding-left:20px;display:grid;gap:6px}
+/* backoffice */
+dialog.bo{width:1320px}
+.bo-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.bo-bar input{max-width:280px}.bo-bar select{width:auto}
+.bo-main{flex:1;min-height:0;display:grid;grid-template-columns:330px 1fr}
+.bo-list{overflow:auto;border-right:1px solid var(--line)}
+.bo-it{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:11px 16px;font-weight:400}
+.bo-it:hover{background:var(--surface-2)}
+.bo-it[aria-current="true"]{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+.bo-it .r1{display:flex;gap:8px;align-items:baseline}
+.bo-it .bn{font-weight:650;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bo-it .r2{display:flex;gap:8px;align-items:center;margin-top:4px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.bo-it .rf{font-family:var(--mono)}
+.bo-det{overflow:auto;padding:18px 20px;min-width:0}
+.bo-h{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+.bo-h h3{margin:0;font-size:20px}
+.bo-h .rf{font-family:var(--mono);color:var(--muted);font-size:13px}
+.bo-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bo-acts select{width:auto}
+.bo-cg{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 18px;font-size:13px;margin-bottom:16px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}
+.bo-cg div span{display:block;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em}
+.bo-cg div b{font-weight:600;word-break:break-word}
+.bo-msg{font-size:13.5px;margin:-4px 0 12px}.bo-msg.err{color:var(--err)}
+table.bt{min-width:980px}
+table.bt td.r{text-align:right;font-family:var(--mono)}
+table.bt td.m{font-family:var(--mono);white-space:nowrap}
+.bron{display:block;font-size:11px;color:var(--muted);margin-top:3px;max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gkc{min-width:220px}.gkr{display:flex;align-items:center;gap:8px}
+button.lnk{padding:3px 8px;font-size:12.5px;color:var(--accent)}
+.gkc select{max-width:220px}
+.st.s-Nieuw{background:var(--accent-soft);color:var(--accent)}
+.st.s-In-behandeling,.st.s-Offerte-verstuurd{background:var(--warn-soft);color:var(--warn)}
+.st.s-Ingedeeld,.st.s-Afgerond{background:var(--ok-soft);color:var(--ok)}
+.lds{padding:24px;color:var(--muted)}
+@media (max-width:820px){.bo-main{grid-template-columns:1fr;grid-template-rows:minmax(160px,34%) 1fr}.bo-list{border-right:0;border-bottom:1px solid var(--line)}}
+.done .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+
+/* inloggen: twee vakken naast elkaar */
+.login{max-width:820px}
+.logingrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.lbox{display:grid;gap:10px;align-content:start;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}
+.lbox label.f{font-size:14px}
+.lbox.dis{opacity:.55}
+.lbox #code{font-family:var(--mono);font-size:22px;letter-spacing:.35em;text-align:center}
+.lbox button{justify-self:start}
+@media (max-width:640px){.logingrid{grid-template-columns:1fr}}
+table.bt.mt{min-width:860px}table.bt.mt td:nth-child(6){max-width:190px}table.bt.mt .gkc{min-width:190px}
+.st.s-Deels-verwerkt{background:var(--warn-soft);color:var(--warn)}.st.s-Afgehandeld{background:var(--ok-soft);color:var(--ok)}
+.help p{max-width:90ch}.help-nr .nw{white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+/* IIB huisstijl en expliciete demonstratiemodus */
+.demo{background:#fff3d2;color:#6c4600}.testback{display:inline-block;color:#fff;margin-top:12px;font-size:14px;text-decoration:underline}
+.flogo{width:112px;height:112px;border-radius:50%;object-fit:contain;background:#fff;padding:6px;flex:none}
+.socials{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}.socials a{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--band);color:#fff}.socials svg{width:22px;height:22px}
+@media(max-width:560px){.flogo{width:80px;height:80px}.meta dd{overflow-wrap:anywhere}.help{align-items:flex-start}}
+</style></head><body>
+
+<header class="band">
+  <div class="wrap">
+    <div class="brand">
+      <div class="logo" aria-label="Inderson Insurance Brokers N.V."><img src="../assets/logo-navy.png" alt="Inderson Insurance Brokers N.V."></div>
+      <span class="vbar" aria-hidden="true"></span>
+      <div class="brand-txt">
+        <div class="eyebrow">Inderson Insurance Brokers N.V. · Surinaamse Ongevallenregeling</div>
+        <h1>Mutatie Arbeiderslijst SOR</h1>
+        <p class="sub" id="h-sub">Houd uw lijst met verzekerden actueel: meld nieuwe werknemers aan, royeer werknemers die uit dienst zijn en geef wijzigingen in functie of loon door.</p><a class="testback" href="sor.html">← Terug naar SOR / Nieuwe aanvraag</a>
+      </div>
+    </div>
+    <div class="meta-col">
+    <dl class="meta">
+      <dt>Verzekeringnemer</dt><dd id="m-bedrijf">—</dd>
+      <dt id="m-polis-l">Polisnummer</dt><dd id="m-polis">—</dd>
+      <dt>Lijst bijgewerkt</dt><dd id="m-bijg">—</dd>
+    </dl>
+    </div>
+  </div>
+</header>
+<div class="demo" id="demo" hidden><div class="wrap"><strong>TESTOMGEVING — uitsluitend fictieve gegevens.</strong> Er wordt geen e-mail verstuurd en geen dossier opgeslagen. Test met <b>test@example.invalid</b> en de demonstratiecode <b>123456</b>. De beveiligde e-mailkoppeling volgt in stap 5.</div></div>
+
+<div class="tally" id="tally" hidden>
+  <div class="wrap">
+    <div class="t"><b id="s-tot">0</b><span>actieve verzekerden</span></div>
+    <div class="t"><b id="s-m">0</b><span>mannen</span></div>
+    <div class="t"><b id="s-v">0</b><span>vrouwen</span></div>
+    <div class="t pend" id="s-pend-w" hidden><b id="s-pend">0</b><span>in behandeling</span></div>
+    <div class="note">Mutaties worden definitief na verwerking door Inderson Insurance Brokers N.V.</div>
+  </div>
+</div>
+
+<main>
+<div class="wrap">
+
+  <!-- 1. Inloggen -->
+  <section class="card login" id="v-login" hidden>
+    <div class="card-h"><h2>Inloggen</h2><p>In de uiteindelijke versie gebruikt u het e-mailadres van uw oorspronkelijke SOR-aanvraag en ontvangt u een eenmalige code. In deze test gebruikt u uitsluitend het demonstratieadres.</p></div>
+    <div class="card-b">
+      <div class="logingrid">
+        <div class="lbox">
+          <label class="f" for="login-email">Inloggen<small>Uw e-mailadres</small><input id="login-email" type="email" autocomplete="email" inputmode="email" placeholder="test@example.invalid"></label>
+          <button type="button" class="primary" id="btn-code">Code versturen</button>
+        </div>
+        <div class="lbox dis" id="code-box">
+          <label class="f" for="code">Voer uw code in<small>De demonstratiecode van 6 cijfers</small><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" disabled></label>
+          <button type="button" class="primary" id="btn-open" disabled>Inloggen</button>
+        </div>
+      </div>
+      <p class="hint" id="opnieuw-rij" hidden style="margin:0">Opnieuw testen? <button type="button" class="link" id="btn-opnieuw">Opnieuw versturen</button> <span id="cooldown"></span></p>
+      <div class="msg" id="login-msg" role="status"></div>
+    </div>
+  </section>
+
+  <section class="card login" id="v-ongeldig" hidden>
+    <div class="card-h"><h2>Deze link is niet geldig</h2><p>De link is onvolledig of niet meer actief. Neem contact op met Inderson Insurance Brokers N.V. voor een nieuwe persoonlijke link.</p></div>
+    <div class="card-b"></div>
+  </section>
+
+  <!-- 2. Lijst -->
+  <div id="v-lijst" hidden>
+    <section class="card">
+      <div class="card-h"><h2>Mijn verzekerden</h2><p>Vink <strong>Royeren</strong> aan bij werknemers die uit dienst zijn, of <strong>Wijzigen</strong> bij een nieuwe functie of een ander loon. U kunt meerdere werknemers tegelijk opgeven; alles wordt in één keer ingediend.</p></div>
+      <div class="card-b">
+        <div class="bar">
+          <input type="search" class="search" id="zoek" placeholder="Zoek op naam, voornaam of functie" aria-label="Zoeken">
+          <span class="grow"></span>
+          <span class="hint" id="zoekhint"></span>
+          <button type="button" class="primary" id="btn-nieuw">+ Nieuwe werknemer aanmelden</button>
+        </div>
+        <div class="tblwrap">
+          <table class="lst">
+            <thead><tr>
+              <th class="nr">#</th>
+              <th><button type="button" class="sort" id="sort-naam">Naam ↑</button></th>
+              <th>Voornaam</th><th>Geb. datum</th><th>Functie</th>
+              <th class="act">Royeren</th><th class="act">Wijzigen</th>
+            </tr></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="sec-nieuw" hidden>
+      <div class="card-h"><h2>Nieuwe werknemers aanmelden</h2><p>Eén rij per nieuwe werknemer. U kunt rijen rechtstreeks uit Excel plakken in het eerste vak. Velden met * zijn verplicht.</p></div>
+      <div class="card-b">
+        <div class="tblwrap">
+          <table class="nw">
+            <thead><tr>
+              <th class="nr">#</th><th>Naam *</th><th>Voornaam *</th><th>Geb. datum *</th><th>G *</th><th>ID-nummer</th><th>Adres</th><th>Huisnr.</th><th>Functie *</th>
+              <th title="Bruto maandloon in SRD. Zie de toelichting onder de tabel.">Loon/salaris *<sup>1</sup></th><th>In dienst per *</th><th aria-label="Verwijderen"></th>
+            </tr></thead>
+            <tbody id="nbody"></tbody>
+          </table>
+        </div>
+        <div class="bar" style="margin:12px 0 0"><button type="button" id="btn-nrij">+ Rij toevoegen</button><span class="grow"></span><span class="hint" id="nhint"></span></div>
+        <p class="fn"><sup>1</sup> <strong>Loon/salaris (bruto maandloon in SRD).</strong> De opgave van het loon of salaris per werknemer is vereist om te voldoen aan de eisen die de Arbeidsinspectie op grond van de Ongevallenregeling stelt aan de loonadministratie van de werkgever. Daarnaast vormt deze opgave de grondslag voor de vaststelling van de juiste uitkering in geval van een claim, aangezien de uitkering bij arbeidsongeschiktheid wordt berekend op basis van het dagloon van de betrokken werknemer. Een volledige en juiste opgave voorkomt vertraging en onduidelijkheid bij de afhandeling van een eventuele claim.</p>
+      </div>
+    </section>
+  </div>
+
+  <!-- 3. Controleren en indienen -->
+  <div id="v-controle" hidden>
+    <section class="card rv">
+      <div class="card-h"><h2>Controleren en indienen</h2><p>Controleer de mutaties. U kunt nog aanpassen of verwijderen. Indienen simuleert de ontvangst door Inderson Insurance Brokers N.V.</p></div>
+      <div class="card-b" id="rv-body"></div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>Verklaring</h2></div>
+      <div class="card-b">
+        <div class="grid2">
+          <label class="f"><span class="req">Naam ondertekenaar</span><input id="o-naam" autocomplete="name"><span class="ferr" data-for="o-naam"></span></label>
+          <label class="f"><span class="req">Functie ondertekenaar</span><input id="o-functie"><span class="ferr" data-for="o-functie"></span></label>
+        </div>
+        <label class="decl"><input type="checkbox" id="o-akkoord"><span>Ik verklaar dat bovenstaande mutaties volledig en naar waarheid zijn opgegeven en dat de onderneming de betreffende dienstverbanden per de opgegeven data heeft beëindigd, aangevangen of gewijzigd. Ik heb de slotverklaring gelezen, verklaar alle gegevens naar waarheid te hebben ingevuld en ga akkoord. Deze digitale bevestiging geldt als mijn handtekening.</span></label>
+        <div class="ferr" data-for="o-akkoord" style="margin-top:6px"></div>
+        <div class="submitrow">
+          <button type="button" class="primary" id="btn-indienen">Mutaties indienen</button>
+          <button type="button" id="btn-terug">Terug naar de lijst</button>
+          <span class="msg" id="submit-msg"></span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 4. Klaar -->
+  <section class="done" id="v-klaar" hidden>
+    <h2>Testmutaties ontvangen</h2>
+    <p>Uw mutatienummer is <span class="ref" id="k-nr"></span>.</p>
+    <p id="k-sam"></p>
+    <p class="hint">In deze demonstratie wordt geen e-mail of WhatsApp verstuurd, en geen echte arbeiderslijst bijgewerkt. In de definitieve versie ontvangt u een bevestiging per e-mail; de mutatie wordt pas na controle verwerkt.</p>
+    <p><button type="button" id="btn-opnieuw-lijst">Lijst opnieuw openen</button></p>
+  </section>
+
+</div>
+</main>
+
+<div class="basket" id="basket" hidden>
+  <div class="wrap">
+    <div class="sum" id="b-sum"></div>
+    <span class="grow"></span>
+    <span class="hint" id="b-hint"></span>
+    <button type="button" class="primary" id="btn-controle">Controleren en indienen</button>
+  </div>
+</div>
+
+<footer><div class="wrap"><div class="help"><img class="flogo" src="../assets/logo-navy.png" alt="Inderson Insurance Brokers N.V."><div class="help-txt"><h2>Neem gerust contact met ons op</h2><div class="socials"><a href="https://www.indersoninsurancebrokers.com" target="_blank" rel="noopener" aria-label="Website: www.indersoninsurancebrokers.com" title="Website: www.indersoninsurancebrokers.com"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></a><a href="mailto:info@indersoninsurancebrokers.com" aria-label="E-mail: info@indersoninsurancebrokers.com" title="E-mail: info@indersoninsurancebrokers.com"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7.5l8.5 6 8.5-6"/></svg></a><a href="https://wa.me/5978944422" target="_blank" rel="noopener" aria-label="WhatsApp: +597 894 4422" title="WhatsApp: +597 894 4422"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/><path fill="currentColor" stroke="none" d="M9.2 7.8c-.3 0-.7.1-1 .5-.4.5-.9 1.2-.9 2.3 0 1.2.8 2.4 1.5 3.2 1 1.2 2.4 2.3 4.2 2.8 1.2.3 1.9 0 2.4-.5.4-.4.6-1 .6-1.4 0-.2-.1-.3-.3-.4l-1.7-.8c-.2-.1-.4-.1-.6.1l-.6.8c-.1.2-.3.2-.5.1-1-.4-2.1-1.4-2.6-2.4-.1-.2-.1-.4.1-.5l.5-.6c.1-.2.2-.4.1-.6l-.7-1.8c-.1-.2-.3-.3-.5-.3z"/></svg></a><a href="https://www.linkedin.com/company/inderson-insurance-brokers-n-v/home/?viewAsMember=true" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9.5h4V21H3zM9.5 9.5h3.8v1.6h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5.2c0-1.2-.1-3-1.9-3s-2.2 1.4-2.2 2.9V21H9.5z"/></svg></a><a href="https://www.facebook.com/profile.php?id=61578309763304" target="_blank" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.9.3-1.5 1.6-1.5h1.5V4.4c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v2.4H8.2v3h2.5V21z"/></svg></a><a href="https://www.instagram.com/indersoninsurancebrokers/" target="_blank" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="3.6"/><circle cx="16.8" cy="7.2" r="1" fill="currentColor" stroke="none"/></svg></a></div></div></div><p class="legal">Inderson Insurance Brokers N.V. · Paramaribo · Testomgeving: uitsluitend fictieve gegevens.</p></div></footer>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function(){
+if(location.hostname!=='iib-staging-20261226.onrender.com'){document.body.innerHTML='<main class="wrap"><h1>Deze testpagina is niet beschikbaar.</h1><p>Gebruik uitsluitend de geïsoleerde testomgeving.</p></main>';return}
+var demoCount=0, demoCodeRequested=false;
+var REDENEN = ['Ontslag','Eigen vertrek','Einde contract','Pensioen','Overlijden','Overig'];
+var NF = ['naam','voornaam','geb','g','id','adres','huisnr','functie','loon','indienst'];
+var NL = {naam:'Naam',voornaam:'Voornaam',geb:'Geboortedatum',g:'Geslacht',id:'ID-nummer',adres:'Adres',huisnr:'Huisnummer',functie:'Functie',loon:'Loon/salaris',indienst:'Datum in dienst'};
+var NREQ = {naam:1,voornaam:1,geb:1,g:1,functie:1,loon:1,indienst:1};
+var NCLS = {geb:'mono',id:'mono',loon:'mono',indienst:'mono'};
+var $ = function(id){return document.getElementById(id)};
+
+var S = {sessie:null, data:null, emps:[], muts:{}, nieuw:[], zoek:'', dir:1, showErr:false, view:'login', dirty:false, maxTerug:30, vragenWa:'', vragenEmail:''};
+
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+
+/* ---------- datums ---------- */
+function mk(d,m,y){var dt=new Date(y,m-1,d);if(dt.getFullYear()!==y||dt.getMonth()!==m-1||dt.getDate()!==d)return null;return dt}
+function parseDate(v){
+  v=String(v==null?'':v).trim(); if(!v) return null;
+  var m=v.match(/^(\d{1,2})[-\/. ](\d{1,2})[-\/. ](\d{2,4})$/);
+  if(m){var y=+m[3];if(y<100){var cy=new Date().getFullYear()%100;y+=(y>cy?1900:2000)}return mk(+m[1],+m[2],y)}
+  m=v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/); if(m) return mk(+m[3],+m[2],+m[1]);
+  m=v.match(/^(\d{2})(\d{2})(\d{4})$/); if(m) return mk(+m[1],+m[2],+m[3]);
+  return null;
+}
+function fmt(d){return ('0'+d.getDate()).slice(-2)+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+d.getFullYear()}
+function today(){var n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate())}
+function dagenVanaf(d){return Math.round((d-today())/86400000)}
+function leeftijd(d){var t=new Date();var a=t.getFullYear()-d.getFullYear();if(t.getMonth()<d.getMonth()||(t.getMonth()===d.getMonth()&&t.getDate()<d.getDate()))a--;return a}
+function normG(v){v=String(v||'').trim().toLowerCase();if(!v)return '';if(/^(m|man|male|mannelijk)/.test(v))return 'M';if(/^(v|f|vrouw|female|vrouwelijk)/.test(v))return 'V';return v.toUpperCase().slice(0,3)}
+/** controleert een mutatiedatum; geeft {e:fout} of {w:waarschuwing} of {} */
+function checkMutDatum(s,label,ondergrens){
+  if(!String(s||'').trim())return {e:label+' ontbreekt'};
+  var d=parseDate(s); if(!d)return {e:'Datum niet herkend (gebruik dd-mm-jjjj)'};
+  var n=dagenVanaf(d);
+  if(n>30)return {e:'Mag niet meer dan 30 dagen in de toekomst liggen'};
+  if(ondergrens&&d<ondergrens)return {e:'Ligt vóór de ingangsdatum ('+fmt(ondergrens)+')'};
+  if(-n>S.maxTerug)return {w:'Deze datum ligt meer dan '+S.maxTerug+' dagen terug. Uw opgave wordt wel ingediend en door Inderson Insurance Brokers N.V. beoordeeld.'};
+  return {};
+}
+
+/* ---------- validatie mutaties ---------- */
+function valMut(w){
+  var m=S.muts[w], e={}, warn=[], emp=empById(w);
+  if(!m)return {e:e,w:warn};
+  if(m.type==='roy'){
+    var c=checkMutDatum(m.datum,'Einddatum',parseDate(emp&&emp.i));
+    if(c.e)e.datum=c.e; if(c.w)warn.push(c.w);
+    if(!m.reden)e.reden='Kies een reden';
+    if(m.reden==='Overig'&&!String(m.toel||'').trim())e.toel='Geef een korte toelichting';
+  }else{
+    var c2=checkMutDatum(m.datum,'Ingangsdatum',null);
+    if(c2.e)e.datum=c2.e; if(c2.w)warn.push(c2.w);
+    var nf=String(m.functie||'').trim(), nl=String(m.loon||'').trim();
+    if(!nf&&!nl)e.functie='Vul een nieuwe functie of een nieuw loon in';
+    if(nl&&!/^[\d.,\s]+$/.test(nl.replace(/^srd\s*/i,'')))e.loon='Alleen een bedrag invullen';
+    if(nf&&emp&&nf.toLowerCase()===String(emp.f).toLowerCase())e.functie='Dit is de huidige functie';
+  }
+  return {e:e,w:warn};
+}
+function nIsEmpty(r){return NF.every(function(k){return !String(r[k]||'').trim()})}
+function valNieuw(){
+  var ids={},res=[];
+  S.nieuw.forEach(function(r,i){if(!nIsEmpty(r)&&r.id){var k=r.id.replace(/\s/g,'').toUpperCase();(ids[k]=ids[k]||[]).push(i)}});
+  S.nieuw.forEach(function(r,i){
+    var e={},w={};
+    if(nIsEmpty(r)){res.push({e:e,w:w,empty:true});return}
+    Object.keys(NREQ).forEach(function(k){if(!String(r[k]||'').trim())e[k]=NL[k]+' ontbreekt'});
+    if(r.geb){var p=parseDate(r.geb);if(!p)e.geb='Datum niet herkend (gebruik dd-mm-jjjj)';else{var a=leeftijd(p);if(a<0||p.getFullYear()<1920)e.geb='Geboortedatum klopt niet';else if(a<15||a>80)w.geb='Leeftijd '+a+' jaar, controleer de datum'}}
+    if(r.g&&r.g!=='M'&&r.g!=='V')e.g='Gebruik M of V';
+    if(r.id){var k=r.id.replace(/\s/g,'').toUpperCase();if(ids[k].length>1)e.id='ID-nummer komt vaker voor'}
+    if(r.loon&&!/^[\d.,\s]+$/.test(r.loon.replace(/^srd\s*/i,'')))e.loon='Alleen een bedrag invullen';
+    if(r.indienst){var c=checkMutDatum(r.indienst,'Datum in dienst',null);if(c.e)e.indienst=c.e;if(c.w)w.indienst=c.w}
+    var dub=S.emps.filter(function(x){return x.n.toLowerCase()===String(r.naam).toLowerCase()&&x.v.toLowerCase()===String(r.voornaam).toLowerCase()&&x.b===r.geb});
+    if(dub.length)w.naam='Deze persoon staat al op uw lijst';
+    res.push({e:e,w:w});
+  });
+  return res;
+}
+
+/* ---------- helpers ---------- */
+var byId={};
+function empById(w){return byId[w]}
+function tellingen(){
+  var roy=0,wijz=0;Object.keys(S.muts).forEach(function(w){if(S.muts[w].type==='roy')roy++;else wijz++});
+  var aanm=S.nieuw.filter(function(r){return !nIsEmpty(r)}).length;
+  return {roy:roy,wijz:wijz,aanm:aanm,tot:roy+wijz+aanm};
+}
+function telTekst(t){return t.roy+' royement'+(t.roy===1?'':'en')+' · '+t.aanm+' aanmelding'+(t.aanm===1?'':'en')+' · '+t.wijz+' wijziging'+(t.wijz===1?'':'en')}
+function show(view){
+  S.view=view;
+  $('v-login').hidden=view!=='login';$('v-ongeldig').hidden=view!=='ongeldig';
+  $('v-lijst').hidden=view!=='lijst';$('v-controle').hidden=view!=='controle';$('v-klaar').hidden=view!=='klaar';
+  $('tally').hidden=!(view==='lijst'||view==='controle');
+  updateBasket();
+}
+var toastT;
+function toast(msg,actLabel,act){var t=$('toast');t.innerHTML='<span>'+esc(msg)+'</span>'+(actLabel?'<button type="button" id="toast-act">'+esc(actLabel)+'</button>':'');t.hidden=false;
+  if(actLabel)$('toast-act').onclick=function(){t.hidden=true;act()};clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true},actLabel?8000:3500)}
+
+/* ---------- inloggen (e-mailadres + eenmalige code) ---------- */
+var cdT;
+function cooldown(sec){var b=$('btn-opnieuw');b.disabled=true;clearInterval(cdT);
+  cdT=setInterval(function(){sec--;$('cooldown').textContent=sec>0?'(over '+sec+' s)':'';if(sec<=0){clearInterval(cdT);b.disabled=false}},1000)}
+function codeBox(aan){$('code-box').classList.toggle('dis',!aan);$('code').disabled=!aan;$('btn-open').disabled=!aan}
+function loginEmail(){return $('login-email').value.trim().toLowerCase()}
+function vraagCode(){
+  var e=loginEmail(),msg=$('login-msg');
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){msg.className='msg err';msg.textContent='Vul het e-mailadres in waarmee de arbeiderslijst is ingediend.';$('login-email').focus();return}
+  if(e!=='test@example.invalid'){msg.className='msg err';msg.textContent='Gebruik uitsluitend test@example.invalid. Er worden geen echte e-mails verzonden.';return}
+  msg.className='msg';msg.textContent='Bezig met simuleren…';$('btn-code').disabled=true;
+  var klaar=function(){
+    $('btn-code').disabled=false;$('btn-code').textContent='Nieuwe code';codeBox(true);$('opnieuw-rij').hidden=false;
+    msg.className='msg ok';msg.textContent='Testcode beschikbaar: 123456. Er is geen e-mail verstuurd.';demoCodeRequested=true;
+    $('code').value='';$('code').focus();cooldown(60);
+  };
+  setTimeout(klaar,300);
+}
+function controleerCode(){
+  var c=$('code').value.replace(/\D/g,''),msg=$('login-msg');
+  if(c.length!==6){msg.className='msg err';msg.textContent='Vul de code van 6 cijfers in.';$('code').focus();return}
+  $('btn-open').disabled=true;msg.className='msg';msg.textContent='Bezig met controleren…';
+  setTimeout(function(){$('btn-open').disabled=false;if(demoCodeRequested&&loginEmail()==='test@example.invalid'&&c==='123456'){demoCodeRequested=false;msg.textContent='';laadData(demoData())}else{msg.className='msg err';msg.textContent='Onjuiste testcode. Vraag de testcode aan en gebruik 123456.'}},300);
+}
+$('btn-code').onclick=vraagCode;$('btn-opnieuw').onclick=vraagCode;$('btn-open').onclick=controleerCode;
+$('login-email').addEventListener('keydown',function(e){if(e.key==='Enter')vraagCode()});
+$('code').addEventListener('keydown',function(e){if(e.key==='Enter')controleerCode()});
+$('code').addEventListener('input',function(){var v=this.value.replace(/\D/g,'').slice(0,6);if(v!==this.value)this.value=v;if(v.length===6)controleerCode()});
+
+/* ---------- gegevens laden ---------- */
+function laadData(d){
+  S.data=d;S.maxTerug=d.instellingen.maxTerug||30;S.vragenWa=d.instellingen.vragenWa||'';S.vragenEmail=d.instellingen.vragenEmail||'';
+  var behoud=S.muts;S.emps=d.werknemers;byId={};S.emps.forEach(function(x){byId[x.w]=x});
+  S.muts={};Object.keys(behoud).forEach(function(w){if(byId[w]&&!byId[w].p)S.muts[w]=behoud[w]});
+  $('m-bedrijf').textContent=d.klant.bedrijf;$('m-polis').textContent=d.klant.polis||'—';$('m-bijg').textContent=d.klant.bijgewerkt||'—';
+  if(!S.nieuw.length)for(var i=0;i<3;i++)S.nieuw.push(blankN());
+  renderLijst();renderNieuw();show('lijst');
+}
+function blankN(){var r={};NF.forEach(function(k){r[k]=''});return r}
+
+/* ---------- lijst ---------- */
+function gefilterd(){
+  var q=S.zoek.trim().toLowerCase();
+  var l=S.emps.filter(function(x){return !q||(x.n+' '+x.v+' '+x.f).toLowerCase().indexOf(q)>-1});
+  l.sort(function(a,b){return S.dir*(a.n.localeCompare(b.n,'nl')||a.v.localeCompare(b.v,'nl'))});
+  return l;
+}
+function tog(w,act,on,dis){
+  return '<label class="tog'+(on?' on':'')+(dis?' dis':'')+'"><input type="checkbox" data-act="'+act+'" data-w="'+esc(w)+'"'+(on?' checked':'')+(dis?' disabled':'')+'>'+(act==='roy'?'Royeren':'Wijzigen')+'</label>';
+}
+function subHTML(x){
+  var m=S.muts[x.w],v=valMut(x.w),e=S.showErr?v.e:{},id=function(k){return 'm-'+x.w+'-'+k};
+  var fe=function(k){return e[k]?' has-err':''};
+  var err=function(k){return '<span class="ferr">'+(e[k]?esc(e[k]):'')+'</span>'};
+  var h='<tr class="sub" data-sub="'+esc(x.w)+'"><td></td><td colspan="6">';
+  if(m.type==='roy'){
+    h+='<div class="subtitle">Royement '+esc(x.n)+', '+esc(x.v)+'</div><div class="subgrid">'+
+      '<label class="f" for="'+id('datum')+'"><span class="req">Einddatum dienstverband</span><input id="'+id('datum')+'" class="mono'+fe('datum')+'" data-f="datum" data-w="'+esc(x.w)+'" inputmode="numeric" placeholder="dd-mm-jjjj" value="'+esc(m.datum)+'">'+err('datum')+'</label>'+
+      '<label class="f" for="'+id('reden')+'"><span class="req">Reden</span><select id="'+id('reden')+'" class="'+fe('reden')+'" data-f="reden" data-w="'+esc(x.w)+'"><option value="">Kies een reden</option>'+REDENEN.map(function(r){return '<option'+(m.reden===r?' selected':'')+'>'+r+'</option>'}).join('')+'</select>'+err('reden')+'</label>'+
+      '<label class="f" for="'+id('toel')+'"><span class="'+(m.reden==='Overig'?'req':'')+'">Toelichting</span><input id="'+id('toel')+'" class="'+fe('toel')+'" data-f="toel" data-w="'+esc(x.w)+'" value="'+esc(m.toel)+'" placeholder="'+(m.reden==='Overig'?'Verplicht bij Overig':'Optioneel')+'">'+err('toel')+'</label>';
+    if(m.reden==='Overlijden')h+='<div class="callout err"><strong>Is het overlijden het gevolg van een (arbeids)ongeval?</strong> Dan is dit geen royement maar een schadegeval. Meld dit direct bij Inderson Insurance Brokers N.V. via het aangifteformulier'+(S.vragenWa?' of via WhatsApp '+esc(S.vragenWa):'')+(S.vragenEmail?' of '+esc(S.vragenEmail):'')+'. U kunt het royement wel indienen.</div>';
+  }else{
+    h+='<div class="subtitle">Wijziging '+esc(x.n)+', '+esc(x.v)+'</div><div class="subgrid">'+
+      '<label class="f" for="'+id('functie')+'">Nieuwe functie<small>Huidig: '+esc(x.f||'—')+'</small><input id="'+id('functie')+'" class="'+fe('functie')+'" data-f="functie" data-w="'+esc(x.w)+'" value="'+esc(m.functie)+'">'+err('functie')+'</label>'+
+      '<label class="f" for="'+id('loon')+'">Nieuw loon/salaris<small>Bruto maandloon in SRD</small><input id="'+id('loon')+'" class="mono'+fe('loon')+'" data-f="loon" data-w="'+esc(x.w)+'" inputmode="decimal" value="'+esc(m.loon)+'">'+err('loon')+'</label>'+
+      '<label class="f" for="'+id('datum')+'"><span class="req">Ingangsdatum wijziging</span><small>&nbsp;</small><input id="'+id('datum')+'" class="mono'+fe('datum')+'" data-f="datum" data-w="'+esc(x.w)+'" inputmode="numeric" placeholder="dd-mm-jjjj" value="'+esc(m.datum)+'">'+err('datum')+'</label>'+
+      '<div class="callout">Een andere functie kan de gevarenklasse en daarmee de premie beïnvloeden. Inderson Insurance Brokers N.V. beoordeelt dit na het indienen.</div>';
+  }
+  v.w.forEach(function(t){h+='<div class="callout">'+esc(t)+'</div>'});
+  return h+'</div></td></tr>';
+}
+function renderLijst(){
+  var l=gefilterd(),h='';
+  l.forEach(function(x,i){
+    var m=S.muts[x.w];
+    h+='<tr class="emp'+(m?' sel':'')+'" data-w="'+esc(x.w)+'"><td class="nr">'+(i+1)+'</td><td class="b">'+esc(x.n)+'</td><td>'+esc(x.v)+'</td><td class="mono">'+esc(x.b)+'</td><td>'+esc(x.f)+'</td>'+
+      (x.p?'<td class="act" colspan="2"><span class="pill">In behandeling</span></td>':
+      '<td class="act">'+tog(x.w,'roy',m&&m.type==='roy',m&&m.type!=='roy')+'</td><td class="act">'+tog(x.w,'wijz',m&&m.type==='wijz',m&&m.type!=='wijz')+'</td>')+'</tr>';
+    if(m)h+=subHTML(x);
+  });
+  if(!l.length)h='<tr><td colspan="7" class="empty">'+(S.emps.length?'Geen werknemers gevonden voor “'+esc(S.zoek)+'”.':'Er staan nog geen actieve verzekerden op uw lijst. Gebruik “Nieuwe werknemer aanmelden”.')+'</td></tr>';
+  $('tbody').innerHTML=h;
+  $('zoekhint').textContent=S.zoek?l.length+' van '+S.emps.length:'';
+  var m=0,v=0,p=0;S.emps.forEach(function(x){if(x.g==='M')m++;else if(x.g==='V')v++;if(x.p)p++});
+  $('s-tot').textContent=S.emps.length;$('s-m').textContent=m;$('s-v').textContent=v;$('s-pend').textContent=p;$('s-pend-w').hidden=!p;
+  updateBasket();
+}
+function refreshSub(w){
+  var tr=document.querySelector('tr[data-sub="'+CSS.escape(w)+'"]');if(!tr)return;
+  var act=document.activeElement,aid=act&&act.id,pos=act&&act.selectionStart;
+  var x=empById(w);if(!x||!S.muts[w]||!tr.parentNode)return;var tmp=document.createElement('tbody');tmp.innerHTML=subHTML(x);try{tr.parentNode.replaceChild(tmp.firstChild,tr)}catch(e){return}
+  if(aid&&$(aid)){$(aid).focus();try{if(pos!=null)$(aid).setSelectionRange(pos,pos)}catch(e){}}
+}
+$('tbody').addEventListener('change',function(e){
+  var t=e.target;
+  if(t.dataset.act){
+    var w=t.dataset.w;
+    if(t.checked){S.muts[w]={type:t.dataset.act,datum:'',reden:'',toel:'',functie:'',loon:''};S.dirty=true;renderLijst();
+      var f=$('m-'+w+'-'+(t.dataset.act==='roy'?'datum':'functie'));if(f)f.focus();}
+    else{var oud=S.muts[w];delete S.muts[w];renderLijst();
+      if(oud&&(oud.datum||oud.reden||oud.functie||oud.loon))toast('Mutatie voor '+empById(w).n+' verwijderd','Herstellen',function(){S.muts[w]=oud;renderLijst()})}
+    return;
+  }
+  if(t.dataset.f){S.muts[t.dataset.w][t.dataset.f]=t.value;if(t.dataset.f==='reden'||t.dataset.f==='datum')refreshSub(t.dataset.w);else if(S.showErr)refreshSub(t.dataset.w)}
+});
+$('tbody').addEventListener('input',function(e){var t=e.target;if(t.dataset.f){S.muts[t.dataset.w][t.dataset.f]=t.value;S.dirty=true;updateBasket()}});
+$('tbody').addEventListener('focusout',function(e){var t=e.target;if(t.dataset.f==='datum'){var d=parseDate(t.value);if(d){S.muts[t.dataset.w].datum=fmt(d);t.value=fmt(d)}refreshSub(t.dataset.w)}});
+var zT;$('zoek').addEventListener('input',function(){var v=this.value;clearTimeout(zT);zT=setTimeout(function(){S.zoek=v;renderLijst()},150)});
+$('sort-naam').onclick=function(){S.dir=-S.dir;this.textContent='Naam '+(S.dir>0?'↑':'↓');renderLijst()};
+
+/* ---------- nieuwe werknemers ---------- */
+function nCell(i,k,v){
+  if(k==='g')return '<td><select id="n'+i+'-g" data-k="g" aria-label="Geslacht rij '+(i+1)+'"><option value=""></option><option'+(v==='M'?' selected':'')+'>M</option><option'+(v==='V'?' selected':'')+'>V</option></select></td>';
+  var ph=(k==='geb'||k==='indienst')?' placeholder="dd-mm-jjjj" inputmode="numeric"':(k==='loon'?' inputmode="decimal"':'');
+  return '<td><input id="n'+i+'-'+k+'" data-k="'+k+'" class="'+(NCLS[k]||'')+'" value="'+esc(v)+'"'+ph+' aria-label="'+NL[k]+' rij '+(i+1)+'" autocomplete="off"></td>';
+}
+function renderNieuw(){
+  $('nbody').innerHTML=S.nieuw.map(function(r,i){return '<tr data-i="'+i+'"><td class="nr">'+(i+1)+'</td>'+NF.map(function(k){return nCell(i,k,r[k])}).join('')+
+    '<td><button type="button" class="del" data-del="'+i+'" aria-label="Verwijder rij '+(i+1)+'">×</button></td></tr>'}).join('');
+  markNieuw();
+}
+function markNieuw(){
+  var v=valNieuw(),fouten=0;
+  S.nieuw.forEach(function(r,i){var tr=$('nbody').children[i];if(!tr)return;var st=v[i];
+    if(!st.empty&&Object.keys(st.e).length)fouten++;
+    NF.forEach(function(k){var el=tr.querySelector('[data-k="'+k+'"]');if(!el)return;
+      var err=st.e[k]&&(S.showErr||((k==='geb'||k==='indienst'||k==='id'||k==='g')&&r[k]));
+      el.classList.toggle('c-err',!!err);el.classList.toggle('c-warn',!err&&!!st.w[k]);el.title=st.e[k]||st.w[k]||''})});
+  var n=tellingen().aanm;$('nhint').textContent=n?n+' nieuwe werknemer'+(n===1?'':'s')+(S.showErr&&fouten?' · '+fouten+' onvolledig':''):'';
+  updateBasket();
+}
+var nb=$('nbody');
+nb.addEventListener('input',function(e){var k=e.target.dataset.k;if(!k)return;var i=+e.target.closest('tr').dataset.i;S.nieuw[i][k]=e.target.value;S.dirty=true;
+  if(i===S.nieuw.length-1&&!nIsEmpty(S.nieuw[i])){S.nieuw.push(blankN());var t=document.createElement('tbody');t.innerHTML='<tr data-i="'+(i+1)+'"><td class="nr">'+(i+2)+'</td>'+NF.map(function(k2){return nCell(i+1,k2,'')}).join('')+'<td><button type="button" class="del" data-del="'+(i+1)+'" aria-label="Verwijder rij '+(i+2)+'">×</button></td></tr>';nb.appendChild(t.firstChild)}
+  clearTimeout(nb._t);nb._t=setTimeout(markNieuw,250)});
+nb.addEventListener('change',function(e){var k=e.target.dataset.k;if(!k)return;var i=+e.target.closest('tr').dataset.i;S.nieuw[i][k]=e.target.value;markNieuw()});
+nb.addEventListener('focusout',function(e){var k=e.target.dataset.k;if(!k||k==='g')return;var i=+e.target.closest('tr').dataset.i,r=S.nieuw[i],b=r[k];
+  if(k==='geb'||k==='indienst'){var d=parseDate(r[k]);if(d)r[k]=fmt(d)}else if(k==='id')r.id=r.id.trim().toUpperCase();else r[k]=String(r[k]).replace(/\s+/g,' ').trim();
+  if(r[k]!==b)e.target.value=r[k];markNieuw()});
+nb.addEventListener('paste',function(e){var k=e.target.dataset.k;if(!k)return;var txt=(e.clipboardData||window.clipboardData).getData('text');
+  if(!txt||(txt.indexOf('\t')<0&&txt.indexOf('\n')<0))return;e.preventDefault();
+  var lines=txt.replace(/\r/g,'').replace(/\n+$/,'').split('\n').map(function(l){return l.split('\t')});
+  if(/naam/i.test(lines[0][0]||''))lines.shift();
+  var i=+e.target.closest('tr').dataset.i,c0=NF.indexOf(k);
+  lines.forEach(function(cols,ri){var idx=i+ri;while(S.nieuw.length<=idx)S.nieuw.push(blankN());
+    cols.forEach(function(val,ci){var kk=NF[c0+ci];if(kk)S.nieuw[idx][kk]=String(val||'').trim()});
+    var r=S.nieuw[idx];r.g=normG(r.g);['geb','indienst'].forEach(function(kk){var d=parseDate(r[kk]);if(d)r[kk]=fmt(d)});r.id=String(r.id||'').toUpperCase()});
+  S.nieuw.push(blankN());S.dirty=true;renderNieuw();toast(lines.length+' rijen geplakt')});
+nb.addEventListener('click',function(e){var b=e.target.closest('[data-del]');if(!b)return;var i=+b.dataset.del;var weg=S.nieuw.splice(i,1)[0];if(!S.nieuw.length)S.nieuw.push(blankN());renderNieuw();
+  if(!nIsEmpty(weg))toast('Rij '+(i+1)+' verwijderd','Herstellen',function(){S.nieuw.splice(i,0,weg);renderNieuw()})});
+$('btn-nrij').onclick=function(){S.nieuw.push(blankN());renderNieuw();var l=nb.lastElementChild;if(l)l.querySelector('input').focus()};
+$('btn-nieuw').onclick=function(){$('sec-nieuw').hidden=false;$('sec-nieuw').scrollIntoView({block:'start',behavior:'smooth'});setTimeout(function(){var f=$('n0-naam');if(f)f.focus({preventScroll:true})},300)};
+
+/* ---------- verzamelbalk ---------- */
+function updateBasket(){
+  var t=tellingen();
+  $('basket').hidden=!(S.view==='lijst'&&t.tot>0);
+  $('b-sum').innerHTML=t.roy+' royement'+(t.roy===1?'':'en')+' · '+t.aanm+' aanmelding'+(t.aanm===1?'':'en')+' · '+t.wijz+' wijziging'+(t.wijz===1?'':'en');
+}
+$('btn-controle').onclick=function(){
+  S.showErr=true;
+  Object.keys(S.muts).forEach(function(w){var m=S.muts[w];var d=parseDate(m.datum);if(d)m.datum=fmt(d)});
+  S.nieuw.forEach(function(r){if(!nIsEmpty(r)){r.g=normG(r.g);['geb','indienst'].forEach(function(k){var d=parseDate(r[k]);if(d)r[k]=fmt(d)})}});
+  renderLijst();renderNieuw();
+  var mfout=Object.keys(S.muts).filter(function(w){return Object.keys(valMut(w).e).length});
+  var nv=valNieuw(),nfout=nv.filter(function(x){return !x.empty&&Object.keys(x.e).length}).length;
+  if(mfout.length||nfout){
+    $('b-hint').textContent=(mfout.length+nfout)+' opgave'+(mfout.length+nfout===1?' is':'n zijn')+' nog onvolledig. Controleer de rood gemarkeerde velden.';
+    var first=document.querySelector('#tbody .has-err, #nbody .c-err');
+    if(first){first.scrollIntoView({block:'center'});first.focus()}
+    else if(mfout.length&&S.zoek){S.zoek='';$('zoek').value='';renderLijst();var f2=document.querySelector('#tbody .has-err');if(f2){f2.scrollIntoView({block:'center'});f2.focus()}}
+    return;
+  }
+  $('b-hint').textContent='';renderControle();show('controle');window.scrollTo(0,0);
+};
+
+/* ---------- controleren ---------- */
+function renderControle(){
+  var roy=[],wijz=[];
+  Object.keys(S.muts).forEach(function(w){var x=empById(w);if(!x)return;var m=S.muts[w];(m.type==='roy'?roy:wijz).push({x:x,m:m,v:valMut(w)})});
+  var srt=function(a,b){return a.x.n.localeCompare(b.x.n,'nl')};roy.sort(srt);wijz.sort(srt);
+  var nieuw=S.nieuw.map(function(r,i){return {r:r,i:i}}).filter(function(o){return !nIsEmpty(o.r)});
+  var nv=valNieuw();
+  var h='';
+  function knop(attr){return '<td class="ops"><button type="button" data-edit="'+attr+'">Aanpassen</button><button type="button" data-rm="'+attr+'">Verwijderen</button></td>'}
+  if(roy.length)h+='<div class="grp"><h3>Royementen <span class="n">'+roy.length+'</span></h3><div class="tblwrap"><table><thead><tr><th>Naam</th><th>Voornaam</th><th>Einddatum</th><th>Reden</th><th></th></tr></thead><tbody>'+
+    roy.map(function(o){return '<tr><td class="b">'+esc(o.x.n)+'</td><td>'+esc(o.x.v)+'</td><td class="mono">'+esc(o.m.datum)+'</td><td>'+esc(o.m.reden)+(o.m.toel?' · '+esc(o.m.toel):'')+
+      (o.v.w.length?'<div class="flag">Datum ligt meer dan '+S.maxTerug+' dagen terug</div>':'')+(o.m.reden==='Overlijden'?'<div class="flag">Bij een ongeval: ook melden als schadegeval</div>':'')+'</td>'+knop('m:'+esc(o.x.w))+'</tr>'}).join('')+'</tbody></table></div></div>';
+  if(nieuw.length)h+='<div class="grp"><h3>Aanmeldingen <span class="n">'+nieuw.length+'</span></h3><div class="tblwrap"><table><thead><tr><th>Naam</th><th>Voornaam</th><th>Geb. datum</th><th>Functie</th><th>In dienst per</th><th></th></tr></thead><tbody>'+
+    nieuw.map(function(o){var w=nv[o.i].w;return '<tr><td class="b">'+esc(o.r.naam)+'</td><td>'+esc(o.r.voornaam)+'</td><td class="mono">'+esc(o.r.geb)+'</td><td>'+esc(o.r.functie)+'</td><td class="mono">'+esc(o.r.indienst)+
+      (w.indienst?'<div class="flag">Meer dan '+S.maxTerug+' dagen terug</div>':'')+(w.naam?'<div class="flag">'+esc(w.naam)+'</div>':'')+'</td>'+knop('n:'+o.i)+'</tr>'}).join('')+'</tbody></table></div></div>';
+  if(wijz.length)h+='<div class="grp"><h3>Wijzigingen <span class="n">'+wijz.length+'</span></h3><div class="tblwrap"><table><thead><tr><th>Naam</th><th>Voornaam</th><th>Wijziging</th><th>Per</th><th></th></tr></thead><tbody>'+
+    wijz.map(function(o){var t=[];if(o.m.functie)t.push('Functie: '+esc(o.x.f)+' → <strong>'+esc(o.m.functie)+'</strong>');if(o.m.loon)t.push('Nieuw loon: <span class="mono">'+esc(o.m.loon)+'</span>');
+      return '<tr><td class="b">'+esc(o.x.n)+'</td><td>'+esc(o.x.v)+'</td><td>'+t.join('<br>')+'</td><td class="mono">'+esc(o.m.datum)+(o.v.w.length?'<div class="flag">Meer dan '+S.maxTerug+' dagen terug</div>':'')+'</td>'+knop('m:'+esc(o.x.w))+'</tr>'}).join('')+'</tbody></table></div></div>';
+  if(!h)h='<p class="hint">Er zijn geen mutaties meer. Ga terug naar de lijst om mutaties toe te voegen.</p>';
+  $('rv-body').innerHTML=h;$('btn-indienen').disabled=!tellingen().tot;
+}
+$('rv-body').addEventListener('click',function(e){
+  var b=e.target.closest('[data-edit],[data-rm]');if(!b)return;
+  var key=b.dataset.edit||b.dataset.rm,soort=key.slice(0,1),id=key.slice(2);
+  if(b.dataset.rm){
+    if(soort==='m'){var oud=S.muts[id];delete S.muts[id];toast('Mutatie verwijderd','Herstellen',function(){S.muts[id]=oud;renderLijst();renderControle()})}
+    else{var i=+id,weg=S.nieuw[i];S.nieuw[i]=blankN();toast('Aanmelding verwijderd','Herstellen',function(){S.nieuw[i]=weg;renderNieuw();renderControle()})}
+    renderLijst();renderNieuw();renderControle();return;
+  }
+  show('lijst');
+  if(soort==='m'){S.zoek='';$('zoek').value='';renderLijst();var f=$('m-'+id+'-datum');if(f){f.scrollIntoView({block:'center'});f.focus()}}
+  else{$('sec-nieuw').hidden=false;var f2=$('n'+id+'-naam');if(f2){f2.scrollIntoView({block:'center'});f2.focus()}}
+});
+$('btn-terug').onclick=function(){show('lijst');window.scrollTo(0,0)};
+
+/* ---------- indienen ---------- */
+function checkVerklaring(){
+  var bad=[];
+  ['o-naam','o-functie'].forEach(function(id){var ok=!!$(id).value.trim();$(id).classList.toggle('has-err',!ok);document.querySelector('.ferr[data-for="'+id+'"]').textContent=ok?'':(id==='o-naam'?'Vul uw naam in':'Vul uw functie in');if(!ok)bad.push(id)});
+  var ak=$('o-akkoord').checked;document.querySelector('.ferr[data-for="o-akkoord"]').textContent=ak?'':'Bevestig de verklaring om in te dienen';if(!ak)bad.push('o-akkoord');
+  return bad;
+}
+['o-naam','o-functie'].forEach(function(id){$(id).addEventListener('input',function(){if(this.classList.contains('has-err'))checkVerklaring()})});
+$('o-akkoord').onchange=function(){if(document.querySelector('.ferr[data-for="o-akkoord"]').textContent)checkVerklaring()};
+$('btn-indienen').onclick=function(){
+  var bad=checkVerklaring(),msg=$('submit-msg');msg.className='msg err';
+  if(bad.length){msg.textContent='Vul de verklaring volledig in.';$(bad[0]).focus();return}
+  var t=tellingen();if(!t.tot){msg.textContent='Er zijn geen mutaties om in te dienen.';return}
+  var payload={
+    ondertekenaar:{naam:$('o-naam').value.trim(),functie:$('o-functie').value.trim(),akkoord:true},
+    royementen:[],wijzigingen:[],
+    aanmeldingen:S.nieuw.filter(function(r){return !nIsEmpty(r)}).map(function(r){var o={};NF.forEach(function(k){o[k]=String(r[k]||'').trim()});var g=gkVelden(o.functie,r.gk_h);o.gk=g.gk;o.gk_omschrijving=g.gk_omschrijving;o.gk_bron=g.gk_bron;return o})
+  };
+  Object.keys(S.muts).forEach(function(w){var m=S.muts[w];
+    if(m.type==='roy')payload.royementen.push({w:w,datum:m.datum,reden:m.reden,toel:m.toel});
+    else{var o={w:w,datum:m.datum,functie:String(m.functie||'').trim(),loon:String(m.loon||'').trim()};if(o.functie){var g=gkVelden(o.functie,m.gk_h);o.gk=g.gk;o.gk_omschrijving=g.gk_omschrijving;o.gk_bron=g.gk_bron}payload.wijzigingen.push(o)}});
+  var nu=new Date(),pad=function(n){return (n<10?'0':'')+n},mutnr='TEST-MUT-'+String(nu.getFullYear()).slice(2)+pad(nu.getMonth()+1)+pad(nu.getDate())+'-'+pad(++demoCount),dt=fmt(nu)+' '+pad(nu.getHours())+':'+pad(nu.getMinutes());
+  Object.keys(S.muts).forEach(function(w){if(byId[w])byId[w].p=true});
+  S.muts={};S.nieuw=[];['o-naam','o-functie'].forEach(function(id){$(id).value=''});$('o-akkoord').checked=false;S.showErr=false;S.dirty=false;
+  $('k-nr').textContent=mutnr;$('k-sam').textContent=telTekst(t)+' · gesimuleerd op '+dt+' · niet verzonden of opgeslagen';show('klaar');window.scrollTo(0,0);msg.textContent='';
+};
+$('btn-opnieuw-lijst').onclick=function(){renderLijst();renderNieuw();show('lijst')};
+window.addEventListener('beforeunload',function(e){if(S.dirty&&tellingen().tot&&S.view!=='klaar'){e.preventDefault();e.returnValue=''}});
+
+/* ---------- gevarenklasse (automatische indeling op basis van functie) ----------
+   Bron: Besluit ter uitvoering van artikel 10, lid 1 van de Ongevallenregeling (G.B. 1947 no. 145),
+   artikel 2: indeling van de uitkeringsplichtige bedrijven in gevarenklassen.
+   WETTELIJKE_KLASSEN: de volledige wettelijke lijst (o = omschrijving, k = klasse, s = korte naam).
+   FUNCTIEMATRIX: functie-trefwoorden -> regel uit de wettelijke lijst (w = index).
+   Indeling naar analogie conform art. 2 lid 2: het bedrijf "waarmede het, naar de aard der
+   uitgeoefende werkzaamheden, het meest overkomt".
+   Het resultaat is een voorstel (gk_bron "auto"). Inderson Insurance Brokers N.V. stelt de klasse in de backoffice
+   definitief vast en kan deze aanpassen. Geen of geen eenduidige treffer: "Beoordeling". */
+var WETTELIJKE_KLASSEN = [{"o": "Aardewerk (het vervaardigen van)", "k": "10", "s": "Aardewerk"}, {"o": "Aardewerkersbedrijf (het)", "k": "41", "s": "Aardewerkersbedrijf"}, {"o": "Accountant", "k": "5", "s": "Accountant"}, {"o": "Advocaat", "k": "5", "s": "Advocaat"}, {"o": "Ambachtsscholen", "k": "5", "s": "Ambachtsscholen"}, {"o": "Apothekersbedrijf (het)", "k": "5", "s": "Apothekersbedrijf"}, {"o": "Arts (geneesheer)", "k": "12", "s": "Arts"}, {"o": "Assurantiebedrijf (het)", "k": "5", "s": "Assurantiebedrijf"}, {"o": "Automobielen en motorfietsen (het herstellen van)", "k": "25", "s": "Auto- en motorreparatie"}, {"o": "Automobielen het verhuren van en de handel in", "k": "21", "s": "Autoverhuur en -handel"}, {"o": "Automobielen het vervoer van personen met", "k": "29", "s": "Personenvervoer per auto"}, {"o": "Baggeren of delven van grind, zand, klei, enz.(het)", "k": "45", "s": "Baggeren of delven van grind"}, {"o": "Bank", "k": "5", "s": "Bank"}, {"o": "Bankwerkerij (het bewerken van machine-onderdelen, appendages, apparaten, e.d. in machinefabrieken en reparatie-ateliers)", "k": "33", "s": "Bankwerkerij"}, {"o": "Bauxietbedrijven", "k": "31", "s": "Bauxietbedrijven"}, {"o": "Begraafplaatsen (het exploiteren van)", "k": "20", "s": "Begraafplaatsen"}, {"o": "Behangers- en stoffeerdersbedrijf (het)", "k": "18", "s": "Behangers- en stoffeerdersbedrijf"}, {"o": "Belastingconsulent", "k": "5", "s": "Belastingconsulent"}, {"o": "Bergen van schepen en ladingen (het)", "k": "63", "s": "Bergen van schepen en ladingen"}, {"o": "Bezem- en borstelmakersbedrijf (het), daaronder niet begrepen het vervaardigen van borstelhout", "k": "10", "s": "Bezem- en borstelmakersbedrijf"}, {"o": "Bioscopen, schouwburg, e.d. (het bedrijf uitgeoefend door houders van vaste)", "k": "12", "s": "Bioscoop / schouwburg"}, {"o": "Blik- en koperslagerijen (zonder krachtwerktuigen)", "k": "29", "s": "Blik- en koperslagerijen"}, {"o": "Boekdrukkerij, al of niet samengaande met het uitgeven van dagbladen, e.d. met krachtwerktuigen", "k": "15", "s": "Boekdrukkerij"}, {"o": "Boekdrukkerij, al of niet samengaande met het uitgeven van dagbladen, e.d. zonder krachtwerktuigen", "k": "13", "s": "Boekdrukkerij"}, {"o": "Bottelaar van wijnen (zonder krachtwerktuigen)", "k": "5", "s": "Bottelaar van wijnen"}, {"o": "Bouwondernemingen (burgerlijke bouwkundige werken)", "k": "35", "s": "Bouwondernemingen"}, {"o": "Brood-, koek- en banketbakkerijen", "k": "19", "s": "Bakkerij"}, {"o": "Burgerlijke bouwkundige werken (het maken van)", "k": "35", "s": "Burgerlijke bouwkundige werken"}, {"o": "Centrales, elektrische (het bedrijf uitgeoefend in)", "k": "27", "s": "Centrales"}, {"o": "Chemische wasserijen en ververijen", "k": "14", "s": "Chemische wasserijen en ververijen"}, {"o": "Dagbladen (het drukken en uitgeven van), met krachtwerktuigen", "k": "15", "s": "Dagbladen"}, {"o": "Decoratie-schildersbedrijf (het)", "k": "29", "s": "Decoratie-schildersbedrijf"}, {"o": "Delven van grind, zand, klei, enz. (het)", "k": "45", "s": "Delven van grind, zand, klei"}, {"o": "Drinkwaterleiding (het exploiteren van een)", "k": "14", "s": "Drinkwaterleiding"}, {"o": "Drukkerij met krachtwerktuigen", "k": "15", "s": "Drukkerij"}, {"o": "Drukkerij zonder krachtwerktuigen, van dagbladen e.d., al of niet samenhangende met het uitgeven en verspreiden", "k": "13", "s": "Drukkerij (zonder krachtwerktuigen)"}, {"o": "Elektrische centrales (het bedrijf uitgeoefend in)", "k": "27", "s": "Elektrische centrales"}, {"o": "Elektrische installaties (het aanleggen en onderhouden van)", "k": "29", "s": "Elektrische installaties"}, {"o": "Fotograaf (het bedrijf van) en het bedrijf uitgeoefend in luchtdrukinrichtingen", "k": "7", "s": "Fotograaf"}, {"o": "Gasfabrieken (het exploiteren en distribueren, leggen, herstellen en plaatsen van leidingen en meters)", "k": "18", "s": "Gasfabrieken"}, {"o": "Gasoline pompstations (het bedrijf uitgeoefend in)", "k": "21", "s": "Gasoline pompstations"}, {"o": "Geweermakersbedrijf (het)", "k": "20", "s": "Geweermakersbedrijf"}, {"o": "Goud- en zilversmederij, tevens juwelierswerkplaats", "k": "7", "s": "Goud- en zilversmederij"}, {"o": "Grind (het baggeren of delven van)", "k": "45", "s": "Grind"}, {"o": "Handelsinstituut", "k": "5", "s": "Handelsinstituut"}, {"o": "Heiersbedrijf (het)", "k": "63", "s": "Heiersbedrijf"}, {"o": "Hoedenfabrieken (zonder krachtwerktuigen)", "k": "5", "s": "Hoedenfabrieken"}, {"o": "Horlogemakersbedrijf (het)", "k": "7", "s": "Horlogemakersbedrijf"}, {"o": "Hotel- en pensionhoudersbedrijf (het), het koksbedrijf- en het bedrijf van houders van inrichtingen, waar eet- en drinkwaren genuttigd kunnen worden", "k": "15", "s": "Hotel- en pensionhoudersbedrijf"}, {"o": "Hout (zagen, schaven van) met krachtwerktuigen (naar gelang van de toegepaste beveiligingen)", "k": "55, 52, 48, 44", "s": "Hout"}, {"o": "Hout, zagen, schaven van hout zonder krachtwerktuigen", "k": "33", "s": "Hout"}, {"o": "Huisschildersbedrijf (het)", "k": "29", "s": "Huisschildersbedrijf"}, {"o": "Instrumentenmakerij (voornamelijk het herstellen)", "k": "14", "s": "Instrumentenmakerij"}, {"o": "Juwelierswerkplaats tevens goud- en zilversmederij", "k": "7", "s": "Juwelierswerkplaats tevens goud- en zilversmederij"}, {"o": "Kamer van Koophandel", "k": "5", "s": "Kamer van Koophandel"}, {"o": "Kappersbedrijf (het)", "k": "5", "s": "Kappersbedrijf"}, {"o": "Kleermakerijen", "k": "5", "s": "Kleermakerijen"}, {"o": "Klei (het baggeren of delven van)", "k": "45", "s": "Klei"}, {"o": "Klompenmakersbedrijf met krachtwerktuigen", "k": "44", "s": "Klompenmakersbedrijf"}, {"o": "Klompenmakersbedrijf zonder krachtwerktuigen", "k": "33", "s": "Klompenmakersbedrijf"}, {"o": "Koek-, brood- en banketbakkerij", "k": "19", "s": "Bakkerij"}, {"o": "Koffiepellers-, koffiesorteerders-en koffiebrandersbedrijf (het)", "k": "21", "s": "Koffiebranderij"}, {"o": "Koper- en blikslagerij (zonder krachtwerktuigen)", "k": "29", "s": "Koper- en blikslagerij"}, {"o": "Kunstgebitten (het vervaardigen van)", "k": "13", "s": "Kunstgebitten"}, {"o": "Kunstijs (het vervaardigen van)", "k": "25", "s": "Kunstijs"}, {"o": "Laden en lossen van schepen (stapelen, dragen en wegbergen van goederen daaronder begrepen) met grijpers", "k": "44", "s": "Laden en lossen van schepen"}, {"o": "Laden en lossen van schepen (stapelen, dragen en wegbergen van goederen daaronder begrepen) met jacobladders, pneumatische of andere elevatoren, transporteurs of kolentippers", "k": "29", "s": "Laden en lossen van schepen"}, {"o": "Lederwaren fabriek met krachtwerktuigen", "k": "23", "s": "Lederwaren fabriek"}, {"o": "Lederwaren fabriek zonder krachtwerktuigen", "k": "10", "s": "Lederwaren fabriek"}, {"o": "Leerlooiersbedrijf (zonder krachtwerktuigen)", "k": "21", "s": "Leerlooiersbedrijf"}, {"o": "Likeurstokers-en distilleerdersbedrijf(het en het vervaardigen van vruchtensappen", "k": "21", "s": "Likeurstokerij / distilleerderij"}, {"o": "Loodgieters- en zinkwerkersbedrijf (het)", "k": "31", "s": "Loodgieters- en zinkwerkersbedrijf"}, {"o": "Loterij", "k": "5", "s": "Loterij"}, {"o": "Luchtvaartonderneming (agentschap van een)", "k": "33", "s": "Luchtvaartonderneming"}, {"o": "Lucifersfabrieken", "k": "42", "s": "Lucifersfabrieken"}, {"o": "Lunchroom", "k": "15", "s": "Lunchroom"}, {"o": "Macaroni en vermicelli (het bedrijf van fabrikanten van, waarin krachtwerktuigen worden gebezigd)", "k": "33", "s": "Macaroni en vermicelli"}, {"o": "Metselaarsbedrijf (het)", "k": "33", "s": "Metselaarsbedrijf"}, {"o": "Meubelmakerij met krachtwerktuigen", "k": "38", "s": "Meubelmakerij"}, {"o": "Meubelmakerij zonder krachtwerktuigen", "k": "25", "s": "Meubelmakerij"}, {"o": "Mineraalwaterfabriek (het vervaardigen van gazeuse drank)", "k": "29", "s": "Mineraalwaterfabriek"}, {"o": "Monteren van bruggen, ijzerconstructies, tanks, e.d.", "k": "63", "s": "Monteren van ijzerconstructies"}, {"o": "Motorfietsen en automobielen (het herstellen van)", "k": "25", "s": "Motorfietsen en automobielen"}, {"o": "Nachtwakersbedrijf (het)", "k": "22", "s": "Nachtwakersbedrijf"}, {"o": "Notaris", "k": "5", "s": "Notaris"}, {"o": "Opticiën", "k": "7", "s": "Opticiën"}, {"o": "Overzetveren (het bedrijf van, het exploiteren van)", "k": "21", "s": "Overzetveren"}, {"o": "Pannenbakkersbedrijf (het), ook het steenbakkersbedrijf", "k": "37", "s": "Pannenbakkersbedrijf"}, {"o": "Pensionhoudersbedrijf (het)", "k": "15", "s": "Pensionhoudersbedrijf"}, {"o": "Radioreparatie-inrichtingen (hieronder niet begrepen het aanleggen en plaatsen van antennes)", "k": "14", "s": "Radioreparatie-inrichtingen"}, {"o": "Restaurants", "k": "15", "s": "Restaurants"}, {"o": "Rijstpelmolens", "k": "25", "s": "Rijstpelmolens"}, {"o": "Rijwielen (het herstellen van)", "k": "17", "s": "Rijwielen"}, {"o": "Scheepsmakersbedrijf (het) met krachtwerktuigen", "k": "43", "s": "Scheepsmakersbedrijf"}, {"o": "Scheepsmakersbedrijf (het) zonder krachtwerktuigen", "k": "33", "s": "Scheepsmakersbedrijf"}, {"o": "Scheepsschildersbedrijf (het), samengaande met het afbikken, schoonmaken, e.d.", "k": "50", "s": "Scheepsschildersbedrijf"}, {"o": "Schepen, het laden en lossen, incl. stapelen, e.d.", "k": "55", "s": "Schepen"}, {"o": "Schepen, het laden en lossen, met grijpers", "k": "44", "s": "Schepen"}, {"o": "Schepen, het laden en lossen, met jacobladders", "k": "29", "s": "Schepen"}, {"o": "Schepen, het bergen van ladingen, enz.", "k": "63", "s": "Schepen"}, {"o": "Schildersbedrijf (het), huis en decoratie", "k": "29", "s": "Schildersbedrijf"}, {"o": "Schoenmakers met krachtwerktuigen", "k": "23", "s": "Schoenmakers"}, {"o": "Schoenmakers zonder krachtwerktuigen", "k": "10", "s": "Schoenmakers"}, {"o": "Sigarenfabrieken", "k": "8", "s": "Sigarenfabrieken"}, {"o": "Sigarettenfabrieken (met krachtwerktuigen)", "k": "25", "s": "Sigarettenfabrieken"}, {"o": "Slachterijen en vleeshouwerijen", "k": "29", "s": "Slachterijen en vleeshouwerijen"}, {"o": "Smederij (goud en zilver)", "k": "7", "s": "Smederij"}, {"o": "Smederijen (het bedrijf, uitgeoefend in)", "k": "37", "s": "Smederijen"}, {"o": "Steenfabrieken", "k": "37", "s": "Steenfabrieken"}, {"o": "Stoffeerders- en behangersbedrijf (het)", "k": "18", "s": "Stoffeerders- en behangersbedrijf"}, {"o": "Straatreiniging (het bedrijf van), het ophalen van vuilnis aan de huizen en het reinigen van putten en riolen", "k": "20", "s": "Straatreiniging"}, {"o": "Strijk- en wasinrichtingen met krachtwerktuigen", "k": "26", "s": "Strijk- en wasinrichtingen"}, {"o": "Strijk- en wasinrichtingen zonder krachtwerktuigen", "k": "14", "s": "Strijk- en wasinrichtingen"}, {"o": "Suikerfabrieken", "k": "29", "s": "Suikerfabrieken"}, {"o": "Suikerwerkenbedrijf (het)", "k": "19", "s": "Suikerwerkenbedrijf"}, {"o": "Tandarts (tandheelkundige)", "k": "22", "s": "Tandarts"}, {"o": "Tandtechnicus", "k": "13", "s": "Tandtechnicus"}, {"o": "Timmerliedenbedrijf (het), niet op bouwwerken", "k": "29", "s": "Timmerliedenbedrijf"}, {"o": "Transportbedrijven met door de hand, dieren of motoren bewogen voertuigen", "k": "35", "s": "Transportbedrijven"}, {"o": "Uitgeversbedrijf (samengaande met het drukken van weekbladen e.d.)", "k": "15", "s": "Uitgeversbedrijf"}, {"o": "Vermicelli of macaroni (het bedrijf van fabrikanten van, waarin krachtwerktuigen worden gebezigd)", "k": "33", "s": "Vermicelli of macaroni"}, {"o": "Vervoeren (het) van personen per automobile", "k": "29", "s": "Personenvervoer per auto"}, {"o": "Vleeshouwerijen en slachterijen", "k": "29", "s": "Vleeshouwerijen en slachterijen"}, {"o": "Vruchtensappen (het vervaardigen van)", "k": "21", "s": "Vruchtensappen"}, {"o": "Wagenmakersbedrijf (het) met krachtwerktuigen", "k": "37", "s": "Wagenmakersbedrijf"}, {"o": "Wagenmakersbedrijf (het) zonder krachtwerktuigen", "k": "25", "s": "Wagenmakersbedrijf"}, {"o": "Was- en Strijkinrichtingen met krachtwerktuigen", "k": "26", "s": "Was- en Strijkinrichtingen"}, {"o": "Was- en Strijkinrichtingen zonder krachtwerktuigen", "k": "14", "s": "Was- en Strijkinrichtingen"}, {"o": "Water (pompstations)", "k": "14", "s": "Water"}, {"o": "Waterbouwwerken (het aanleggen, onderhouden, enz. van kanalen, sluizen, havens, dijken, e.d.)", "k": "42", "s": "Waterbouwwerken"}, {"o": "Winkelhoudersbedrijf (al of niet samenhangende met het agenturenbedrijf en het bedrijf van venten van koopwaren en verkoop in het klein aan de woningen der afnemers)", "k": "15", "s": "Winkelhoudersbedrijf"}, {"o": "Wijnbottelaarsbedrijf (zonder krachtwerktuigen)", "k": "5", "s": "Wijnbottelaarsbedrijf"}, {"o": "IJsfabrieken (het vervaardigen van kunstijs)", "k": "25", "s": "IJsfabrieken"}, {"o": "Zand (het baggeren of delven van)", "k": "45", "s": "Zand"}, {"o": "Zeepfabrieken", "k": "29", "s": "Zeepfabrieken"}, {"o": "Ziekeninrichtingen", "k": "5", "s": "Ziekeninrichtingen"}, {"o": "Zilver- en goudsmederij", "k": "7", "s": "Zilver- en goudsmederij"}, {"o": "Zinkwerkers-en loodgietersbedrijf (het)", "k": "31", "s": "Zinkwerkers-en loodgietersbedrijf"}, {"o": "Zuurstof (het bedrijf van vervaardigen van)", "k": "29", "s": "Zuurstof"}];
+var FUNCTIEMATRIX = [{"w": 2, "t": ["accountant", "assistent accountant", "boekhouder", "boekhouding", "administratie", "administratief", "administrateur", "controller", "auditor", "financieel", "finance", "crediteuren", "debiteuren", "salarisadministratie", "loonadministratie"]}, {"w": 44, "t": ["kantoor", "kantoormedewerker", "office manager", "secretaresse", "secretaris", "secretary", "receptionist", "receptioniste", "receptie", "telefoniste", "manager", "directeur", "director", "ceo", "cfo", "coo", "bedrijfsleider", "supervisor", "coordinator", "hr", "personeelszaken", "human resource", "human resources", "consultant", "adviseur", "analist", "analyst", "editor", "redacteur", "journalist", "marketing", "communicatie", "ict", "it", "ict medewerker", "programmeur", "developer", "systeembeheerder", "beleidsmedewerker", "projectleider", "projectmanager", "planner", "inkoper", "data entry", "klantenservice", "customer service", "call center", "callcenter"]}, {"w": 3, "t": ["advocaat", "jurist", "juridisch", "legal", "paralegal"]}, {"w": 84, "t": ["notaris", "kandidaat notaris"]}, {"w": 17, "t": ["belastingconsulent", "belastingadviseur", "fiscalist"]}, {"w": 7, "t": ["verzekering", "verzekeringen", "assurantie", "schadebehandelaar", "acceptant", "underwriter", "claims"]}, {"w": 12, "t": ["bank", "bankmedewerker", "teller", "kasbediende", "loketmedewerker"]}, {"w": 4, "t": ["leraar", "lerares", "docent", "docente", "onderwijzer", "onderwijzeres", "instructeur", "teacher", "trainer"]}, {"w": 5, "t": ["apotheker", "apothekersassistent", "apothekersassistente", "farmaceut"]}, {"w": 135, "t": ["verpleegkundige", "verpleger", "verpleegster", "zuster", "verzorgende", "ziekenverzorger", "ziekenverzorgster", "laborant", "analist laboratorium"]}, {"w": 6, "t": ["arts", "dokter", "geneesheer", "huisarts", "doctor"]}, {"w": 115, "t": ["tandarts", "mondhygienist", "tandartsassistent", "tandartsassistente"]}, {"w": 116, "t": ["tandtechnicus"]}, {"w": 85, "t": ["opticien", "optometrist"]}, {"w": 47, "t": ["horlogemaker"]}, {"w": 38, "t": ["fotograaf", "photographer"]}, {"w": 42, "t": ["goudsmid", "zilversmid", "juwelier"]}, {"w": 55, "t": ["kapper", "kapster", "barber", "haarstylist", "kapsalon"]}, {"w": 56, "t": ["kleermaker", "naaister", "coupeuse", "tailor", "modiste"]}, {"w": 130, "t": ["winkel", "winkelmedewerker", "winkelbediende", "verkoper", "verkoopster", "verkoopmedewerker", "verkoop", "sales", "salesman", "cashier", "kassier", "kassiere", "caissiere", "kassa", "vakkenvuller", "store", "shop", "filiaalhouder", "magazijn", "magazijnmedewerker", "magazijnbeheerder", "magazijnier", "warehouse", "voorraadbeheer", "vertegenwoordiger", "venter"]}, {"w": 90, "t": ["kok", "chef", "sous chef", "chefkok", "koks", "keukenhulp", "keuken", "afwasser", "kelner", "ober", "serveerster", "serveerder", "waiter", "waitress", "barman", "barkeeper", "bartender", "cook", "cateraar", "catering"]}, {"w": 48, "t": ["hotel", "housekeeping", "kamermeisje", "roomservice", "pension"]}, {"w": 26, "t": ["bakker", "banketbakker", "bakkersknecht", "baker"]}, {"w": 83, "t": ["security", "beveiliger", "beveiliging", "beveiligingsbeambte", "bewaker", "bewaking", "nachtwaker", "wachter", "wachtman", "guard", "watchman", "portier"]}, {"w": 121, "t": ["chauffeur", "driver", "taxichauffeur", "taxi", "buschauffeur", "bus", "privechauffeur"]}, {"w": 118, "t": ["vrachtwagenchauffeur", "vrachtwagen", "truck", "truckchauffeur", "trucker", "vrachtrijder", "bezorger", "koerier", "courier", "transporteur", "bijrijder", "transport", "logistiek medewerker", "expeditie"]}, {"w": 9, "t": ["autoverhuur", "autoverkoper", "car rental"]}, {"w": 40, "t": ["pompbediende", "pompstation", "tankstation", "gas station"]}, {"w": 8, "t": ["automonteur", "monteur auto", "mechanic", "mecanicien", "autoreparateur", "garagehouder", "garage", "spuiter", "autospuiter", "plaatwerker"]}, {"w": 92, "t": ["fietsenmaker", "rijwielhersteller"]}, {"w": 89, "t": ["radioreparateur", "elektronicareparateur", "tv reparateur", "gsm reparateur", "telefoonreparateur"]}, {"w": 52, "t": ["instrumentmaker", "instrumentenmaker"]}, {"w": 37, "t": ["elektricien", "electricien", "elektromonteur", "electrician", "installateur"]}, {"w": 36, "t": ["centrale operator", "krachtcentrale"]}, {"w": 71, "t": ["loodgieter", "plumber", "zinkwerker"]}, {"w": 51, "t": ["schilder", "huisschilder", "painter"]}, {"w": 95, "t": ["scheepsschilder"]}, {"w": 77, "t": ["metselaar", "tegelzetter", "stukadoor", "pleisteraar"]}, {"w": 117, "t": ["timmerman", "carpenter"]}, {"w": 25, "t": ["bouwvakker", "bouwarbeider", "bouwopzichter", "uitvoerder", "voorman bouw", "bouwkundige", "constructiewerker", "betonwerker", "ijzervlechter", "grondwerker"]}, {"w": 16, "t": ["stoffeerder", "behanger"]}, {"w": 107, "t": ["smid", "lasser", "welder", "constructiebankwerker"]}, {"w": 13, "t": ["bankwerker", "draaier", "frezer", "machinebankwerker", "onderhoudsmonteur", "werktuigkundige", "technicus", "technician", "machinist"]}, {"w": 81, "t": ["staalconstructie", "montagewerker staal", "steiger", "steigerbouwer"]}, {"w": 105, "t": ["slager", "slachter", "butcher", "vleeshouwer"]}, {"w": 110, "t": ["vuilnisman", "vuilophaler", "straatveger", "rioolwerker", "afvalinzameling"]}, {"w": 15, "t": ["grafdelver", "begraafplaats", "uitvaart", "begrafenisondernemer"]}, {"w": 22, "t": ["drukker", "drukkerij", "printer operator", "zetter"]}, {"w": 20, "t": ["bioscoop", "theater", "schouwburg", "toneeltechnicus"]}, {"w": 29, "t": ["stomerij", "chemische wasserij"]}, {"w": 14, "t": ["bauxiet", "mijnwerker", "mijnbouw"]}, {"w": 32, "t": ["zandafgraving", "baggeraar", "grinddelver"]}, {"w": 45, "t": ["heier", "heiwerker"]}, {"w": 73, "t": ["luchtvaart", "grondpersoneel", "ground handling", "ticketing"]}];
+
+function normF(v){return String(v||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim()}
+var _gkIdx=null;
+function gkIndex(){if(_gkIdx)return _gkIdx;_gkIdx=[];FUNCTIEMATRIX.forEach(function(r){r.t.forEach(function(w){var n=normF(w);if(n)_gkIdx.push({w:n,r:r.w})})});
+  _gkIdx.sort(function(a,b){return b.w.length-a.w.length});return _gkIdx}
+function bepaalKlasse(functie){
+  var f=normF(functie); if(!f) return null;
+  var padded=' '+f+' ', hits=[];
+  gkIndex().forEach(function(x){if(padded.indexOf(' '+x.w+' ')>=0||(x.w.length>=5&&f.indexOf(x.w)>=0))hits.push(x)});
+  if(!hits.length) return {k:null,bron:'beoordelen'};
+  var best=hits[0].w.length, regels=hits.filter(function(h){return h.w.length===best}).map(function(h){return h.r});
+  var ks=regels.map(function(r){return WETTELIJKE_KLASSEN[r].k}).filter(function(k,i,a){return a.indexOf(k)===i});
+  if(ks.length>1) return {k:null,bron:'beoordelen',opties:regels.filter(function(r,i,a){return a.indexOf(r)===i}),tw:hits[0].w};
+  var w=WETTELIJKE_KLASSEN[regels[0]];
+  return {k:w.k,bron:'auto',oms:w.o,kort:w.s,wi:regels[0],tw:hits[0].w};
+}
+function koppelingVoor(functie,h){
+  if(h&&h.f===normF(functie)&&WETTELIJKE_KLASSEN[h.w]){var w=WETTELIJKE_KLASSEN[h.w];return {k:w.k,bron:'medewerker',oms:w.o,kort:w.s,wi:h.w}}
+  return bepaalKlasse(functie);
+}
+function gkVelden(functie,h){var g=koppelingVoor(functie,h)||{};return {gk:g.k==null?'':String(g.k),gk_omschrijving:g.oms||'',gk_bron:g.bron||'beoordelen'}}
+
+/* ---------- start ---------- */
+function demoData(){
+  var rows=[
+    ['Voorbeeld','Anand','14-03-1988','M','Magazijnmedewerker','01-02-2024',false],
+    ['Proefdag','Shanti','02-11-1994','V','Administratief medewerker','01-02-2024',false],
+    ['Testman','Rudi','21-07-1979','M','Chauffeur','01-02-2024',false],
+    ['Monster','Lisa','09-05-1999','V','Kassière','15-06-2025',true],
+    ['Steekproef','Ravi','30-01-1985','M','Beveiliger','01-02-2024',false],
+    ['Ontwerp','Naomi','17-08-1991','V','Receptioniste','03-03-2025',false],
+    ['Concept','Marlon','05-12-1982','M','Heftruckchauffeur','01-02-2024',false],
+    ['Schets','Priya','23-04-1996','V','Boekhouder','10-09-2025',false]
+  ];
+  return {klant:{bedrijf:'Voorbeeld Handelmaatschappij N.V.',polis:'SOR-0000123',bijgewerkt:'14-10-2026'},
+    werknemers:rows.map(function(r,i){return {w:'W00000'+(i+1),n:r[0],v:r[1],b:r[2],g:r[3],f:r[4],i:r[5],p:r[6]}}),
+    instellingen:{maxTerug:30,vragenWa:'+597 894 4422',vragenEmail:'info@indersoninsurancebrokers.com'}};
+}
+$('demo').hidden=false;
+show('login');
+})();
+</script>
+</body></html>

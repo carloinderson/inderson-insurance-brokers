@@ -191,7 +191,15 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use((req, res, next) => {
-  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'SAMEORIGIN' });
+  const admin = req.path.startsWith('/beheer'), api = req.path.startsWith('/api/');
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': admin || api ? 'DENY' : 'SAMEORIGIN',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+    /* Beheerportaal en API: uitsluitend eigen bestanden, geen insluiting op andere sites. De openbare pagina's gebruiken
+       inline scripts en externe lettertypen; daar worden alleen insluiting, <base> en plug-ins beperkt. */
+    'Content-Security-Policy': api ? "default-src 'none'; frame-ancestors 'none'"
+      : admin ? "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+      : "object-src 'none'; base-uri 'self'; frame-ancestors 'self'" });
+  if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000');
   if (req.path.startsWith('/api/') || req.path.startsWith('/beheer') || (sorEnabled && (/^\/formulieren\/sor(?:-mutatie)?(?:\.html)?$/.test(req.path) || req.path === '/assets/verzenden.js'))) res.set('Cache-Control', 'no-store');
   if (req.path.startsWith('/beheer') || req.path.startsWith('/api/')) res.set('X-Robots-Tag', 'noindex, nofollow');
   next();
@@ -200,6 +208,7 @@ app.use((req, res, next) => {
 app.get('/api/status', (req, res) => res.json({
   ok: true,
   database: !db.enabled ? 'uit' : db.isReady() ? 'ok' : 'geen verbinding',
+  databaseTls: db.tlsVersion() || 'uit',
   mail: CFG.dryRun ? 'proef' : (CFG.resendKey ? 'resend' : 'niet ingesteld'),
   whatsapp: whatsappConfigured() ? 'aan' : 'uit',
 }));

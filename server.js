@@ -191,7 +191,7 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'SAMEORIGIN' });
-  if (req.path.startsWith('/api/') || req.path.startsWith('/beheer')) res.set('Cache-Control', 'no-store');
+  if (req.path.startsWith('/api/') || req.path.startsWith('/beheer') || (sorEnabled && (/^\/formulieren\/sor(?:-mutatie)?(?:\.html)?$/.test(req.path) || req.path === '/assets/verzenden.js'))) res.set('Cache-Control', 'no-store');
   if (req.path.startsWith('/beheer') || req.path.startsWith('/api/')) res.set('X-Robots-Tag', 'noindex, nofollow');
   next();
 });

@@ -16,7 +16,9 @@ function resolveUrl() {
     const u = new URL(raw);
     const suffix = (process.env.DB_HOST_SUFFIX || '').trim();
     if (suffix && !u.hostname.includes('.') && u.hostname !== 'localhost') u.hostname += suffix.startsWith('.') ? suffix : '.' + suffix;
-    const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(u.hostname);
+    const stagingPrivate = process.env.SOR_STAGING_ENABLED === '1' && process.env.MAIL_DRY_RUN === '1' && u.hostname === 'dpg-dco4fhcs728c73fvnnk0-a' && u.pathname === '/iib_sor_staging_db_20261226';
+    const local = stagingPrivate || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(u.hostname);
+    if (stagingPrivate) for (const k of ['sslmode','sslcert','sslkey','sslrootcert','ssl']) u.searchParams.delete(k);
     // Laat de expliciete TLS-configuratie niet door URL-opties overschrijven.
     if (!local) for (const k of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'ssl']) u.searchParams.delete(k);
     return { url: u.toString(), local };
@@ -157,6 +159,7 @@ export async function createApplication(data, files = []) {
       await client.query(`insert into application_files(id,application_id,filename,mime_type,byte_size,storage_path) values($1,$2,$3,$4,$5,$6)`,
         [crypto.randomUUID(), id, f.filename, f.type, f.bytes, f.path]);
     }
+    if (typeof data.afterCreate === 'function') await data.afterCreate(client,id);
     await client.query('commit');
     return { id, duplicate: false };
   } catch (e) {

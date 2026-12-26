@@ -19,7 +19,9 @@ process.env.SOR_STAGING_ENABLED = '1';
 process.env.MAIL_DRY_RUN = '1';
 process.env.APP_SECRET = 'x'.repeat(40);
 process.env.DATABASE_URL = 'postgresql://test:test@dpg-dco4fhcs728c73fvnnk0-a/iib_sor_staging_db_20261226';
+process.env.MAIL_TEST_RECIPIENTS = 'Testpostbus <testpostbus@example.org>';
 const { createSorRouter, initSor, registerPending, validateSorApplication } = await import('../src/sor.js');
+const { realDelivery } = await import('../src/mail-policy.js');
 
 const BASE = `
   create table applications (id uuid primary key, reference varchar(64) not null unique, code varchar(8) not null, product text not null,
@@ -141,6 +143,17 @@ test('SOR klantzijde: afscherming, eenmalige codes en limieten', async () => {
     for (let i = 0; i < 5; i++) assert.equal((await api('POST', '/login/verify', { body: { email: 'other@example.invalid', code: bad } })).status, 401);
     assert.equal((await api('POST', '/login/verify', { body: { email: 'other@example.invalid', code: good } })).status, 401, 'code geblokkeerd na vijf foute pogingen');
 
+    /* --- goedgekeurd testadres: mag als werkgeversadres worden gebruikt; de code gaat via de mailfunctie en niet naar de logs --- */
+    assert.throws(() => validateSorApplication({ bedrijf: { naam: 'Echt N.V.', email: 'iemand@example.com' }, ondertekenaar: sign, werknemers: [{ naam: 'A', voornaam: 'B', geb: '01-01-1990', g: 'M', functie: 'Chauffeur' }] }, 'iemand@example.com'), /fictieve adressen/);
+    const realApp = crypto.randomUUID(), box = 'testpostbus@example.org';
+    await db.query("insert into applications(id,reference,code,product,applicant_name,applicant_email,fields) values($1,'IIB-20261226-SOR060','SOR','SOR-arbeiderslijst','Postbus Testbedrijf N.V.',$2,'[]'::jsonb)", [realApp, box]);
+    await registerPending(pool, realApp, validateSorApplication({ bedrijf: { naam: 'Postbus Testbedrijf N.V.', email: box }, ondertekenaar: sign, werknemers: [{ naam: 'Post', voornaam: 'Bus', geb: '01-01-1990', g: 'M', functie: 'Chauffeur' }] }, box));
+    assert.equal(await codeFor(box), null, 'nog niet geactiveerd: geen code');
+    await db.query("update sor_policies set active=true,policy_number='SOR-TEST-060' where application_id=$1", [realApp]);
+    const boxCode = await codeFor(box);
+    assert.match(boxCode, /^\d{6}$/); assert.deepEqual(mails.at(-1).to, [box]);
+    assert.equal((await api('POST', '/login/verify', { body: { email: box, code: boxCode } })).status, 200);
+
     /* --- limiet op het aantal codeaanvragen per adres (4 per kwartier) --- */
     const sent = mails.length;
     for (let i = 0; i < 6; i++) { await cooldown('other@example.invalid'); assert.equal((await api('POST', '/login/start', { body: { email: 'other@example.invalid' } })).status, 200); }
@@ -186,4 +199,17 @@ test('Webserver: beveiligingsheaders en afgeschermde bestanden', async () => {
     assert.equal((await get('/api/sor/status')).status, 404, 'SOR-register bestaat alleen op de testomgeving');
     assert.equal((await get('/api/bestaat-niet')).status, 404);
   } finally { child.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); }
+});
+
+test('E-mailbeleid: in proefmodus alleen echte verzending naar goedgekeurde testadressen', () => {
+  const allowed = new Set(['testpostbus@example.org']), proef = { dryRun: true, key: 're_test', allowed };
+  assert.equal(realDelivery(proef, { to: ['testpostbus@example.org'] }), true);
+  assert.equal(realDelivery(proef, { to: ['Test <TestPostbus@Example.org>'] }), true);
+  assert.equal(realDelivery(proef, { to: ['klant@example.com'] }), false);
+  assert.equal(realDelivery(proef, { to: ['testpostbus@example.org'], cc: ['klant@example.com'] }), false, 'één niet-goedgekeurde ontvanger houdt het hele bericht tegen');
+  assert.equal(realDelivery(proef, { to: ['testpostbus@example.org'], bcc: ['klant@example.com'] }), false);
+  assert.equal(realDelivery(proef, { to: [] }), false);
+  assert.equal(realDelivery({ ...proef, key: '' }, { to: ['testpostbus@example.org'] }), false, 'zonder sleutel wordt niets verzonden');
+  assert.equal(realDelivery({ dryRun: true, key: 're_test', allowed: new Set() }, { to: ['testpostbus@example.org'] }), false);
+  assert.equal(realDelivery({ dryRun: false, key: 're_test', allowed: new Set() }, { to: ['klant@example.com'] }), true, 'buiten proefmodus (productie) gewoon verzenden');
 });

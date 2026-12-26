@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import * as db from './src/db.js';
 import { createSorRouter, initSor, registerPending, validateSorApplication, sorEnabled } from './src/sor.js';
 import { createSorAdminRouter } from './src/sor-admin.js';
+import { realDelivery, testRecipients } from './src/mail-policy.js';
 import { issueCode, verifyCode, setSession, logout, requireAdmin, adminList, roleFor } from './src/auth.js';
 import { configured as whatsappConfigured, sendTemplate, normalizePhone } from './src/whatsapp.js';
 
@@ -44,6 +45,9 @@ const ATTACH_TYPES = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif|gif))$/
 
 fs.mkdirSync(CFG.dataDir, { recursive: true });
 const mailConfigured = () => Boolean(CFG.resendKey) && !CFG.dryRun;
+/* Proefmodus met goedgekeurde testadressen: alleen die adressen krijgen echte e-mail (zie src/mail-policy.js). */
+const deliversFor = msg => realDelivery({ dryRun: CFG.dryRun, key: CFG.resendKey }, msg);
+const testMail = () => CFG.dryRun && Boolean(CFG.resendKey) && testRecipients.size > 0;
 if (!mailConfigured()) console.warn('LET OP: RESEND_API_KEY ontbreekt; aanvragen worden wel opgeslagen maar niet gemaild.');
 
 /* ---------- referentienummers ---------- */
@@ -105,7 +109,7 @@ ${intro ? `<p style="margin:0 0 16px">${esc(intro)}</p>` : ''}
 }
 
 async function sendMail(msg) {
-  if (CFG.dryRun) {
+  if (CFG.dryRun && !deliversFor(msg)) {
     const dir = path.join(CFG.dataDir, 'outbox'); fs.mkdirSync(dir, { recursive: true });
     const f = path.join(dir, `${Date.now()}-${Math.random().toString(36).slice(2, 7)}.json`);
     fs.writeFileSync(f, JSON.stringify({ ...msg, attachments: (msg.attachments || []).map(a => ({ filename: a.filename, bytes: Buffer.from(a.content, 'base64').length })) }, null, 1));
@@ -132,8 +136,8 @@ async function sendMail(msg) {
    het resultaat is per dossier zichtbaar in het beheerportaal. */
 async function mailLogged(applicationId, kind, msg) {
   const recipient = msg.to.join(', ');
-  if (!mailConfigured()) {
-    await db.logMessage({ applicationId, channel: 'email', recipient, template: kind, status: 'niet ingesteld', error: 'RESEND_API_KEY ontbreekt' });
+  if (!mailConfigured() && !deliversFor(msg)) {
+    await db.logMessage({ applicationId, channel: 'email', recipient, template: kind, status: CFG.dryRun ? 'proef (niet verzonden)' : 'niet ingesteld', error: CFG.dryRun ? null : 'RESEND_API_KEY ontbreekt' });
     return false;
   }
   try {
@@ -209,7 +213,7 @@ app.get('/api/status', (req, res) => res.json({
   ok: true,
   database: !db.enabled ? 'uit' : db.isReady() ? 'ok' : 'geen verbinding',
   databaseTls: db.tlsVersion() || 'uit',
-  mail: CFG.dryRun ? 'proef' : (CFG.resendKey ? 'resend' : 'niet ingesteld'),
+  mail: CFG.dryRun ? (testMail() ? 'proef + testadressen' : 'proef') : (CFG.resendKey ? 'resend' : 'niet ingesteld'),
   whatsapp: whatsappConfigured() ? 'aan' : 'uit',
 }));
 
@@ -341,19 +345,21 @@ app.post('/api/admin/login/start', express.json({ limit: '2kb' }), async (req, r
        staat in de Render-logs van de stagingdienst. In productie blijft een werkende e-mailkoppeling verplicht. */
     const stagingLogin = sorEnabled && CFG.dryRun && req.hostname === STAGING_HOST;
     if (!mailConfigured() && !stagingLogin) return res.status(503).json({ ok: false, error: 'Inloggen is tijdelijk niet beschikbaar. Neem contact op met de beheerder.' });
+    let realCode = false;
     if (limited(email, 'login-account', 3, 600e3)) return res.status(429).json({ ok: false, error: 'Te veel pogingen. Probeer het over tien minuten opnieuw.' });
     try {
       await issueCode(email, async (to, code) => {
         const m = renderMail({ title: 'Uw beveiligingscode', intro: `Uw code is ${code}. De code is 10 minuten geldig. Heeft u deze code niet aangevraagd, dan kunt u dit bericht negeren.`, fields: [['Code', code], ['Aanmelding', 'Inderson beheerportaal']], attachments: [] });
-        await sendMail({ from: CFG.from, to: [to], subject: 'Beveiligingscode Inderson beheerportaal', html: m.html, text: m.text });
-        if (stagingLogin) console.info('[BEHEER PROEFCODE] ' + to + ' code ' + code + ' (10 min; geen echte e-mail)');
+        const sent = await sendMail({ from: CFG.from, to: [to], subject: 'Beveiligingscode Inderson beheerportaal', html: m.html, text: m.text });
+        if (sent?.id !== 'proef') realCode = true; /* echt gemaild: de code komt dan niet in de logs */
+        else if (stagingLogin) console.info('[BEHEER PROEFCODE] ' + to + ' code ' + code + ' (10 min; geen echte e-mail)');
       });
     } catch (e) {
       console.error('Inlogcode verzenden mislukt');
       return res.status(502).json({ ok: false, error: 'De code kon niet worden gemaild. Probeer het later opnieuw.' });
     }
     /* Het antwoord is voor ieder adres gelijk, zodat niet te achterhalen is welke adressen beheerder zijn. */
-    res.json({ ok: true, kanaal: stagingLogin ? 'proef' : 'email' });
+    res.json({ ok: true, kanaal: stagingLogin && !realCode ? 'proef' : 'email' });
   } catch (e) { next(e); }
 });
 app.post('/api/admin/login/verify', express.json({ limit: '2kb' }), async (req, res, next) => {

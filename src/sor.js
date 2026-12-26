@@ -4,10 +4,12 @@
  */
 import express from 'express';
 import crypto from 'node:crypto';
+import { isTestRecipient } from './mail-policy.js';
 const ORIGIN = 'https://iib-staging-20261226.onrender.com';
 const DATABASE = 'iib_sor_staging_db_20261226';
 const HOST = 'dpg-dco4fhcs728c73fvnnk0-a';
-const isFictitiousEmail = e => emailOK(e) && e.endsWith('.invalid');
+/* Testomgeving: fictieve adressen (.invalid) of een uitdrukkelijk goedgekeurd testadres (MAIL_TEST_RECIPIENTS). */
+const isFictitiousEmail = e => emailOK(e) && (e.endsWith('.invalid') || isTestRecipient(e));
 export const sorEnabled = (() => {
   try { const u = new URL(process.env.DATABASE_URL || '');
     return process.env.SOR_STAGING_ENABLED === '1' && process.env.MAIL_DRY_RUN === '1' && u.hostname === HOST && u.pathname === '/' + DATABASE && (process.env.APP_SECRET || '').length >= 32;
@@ -65,7 +67,7 @@ const uuid = x => typeof x==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[
 const emailOK = x => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(x);
 const codeHash = (e,c) => hmac('code',e+':'+c);
 const equal = (a,b) => {const a1=Buffer.from(a||''),b1=Buffer.from(b||'');return a1.length===b1.length&&crypto.timingSafeEqual(a1,b1)};
-const generic = 'Als uw e-mailadres gekoppeld is aan een geactiveerde SOR-polis, ontvangt u een code. In staging staat de proefmail uitsluitend in de beheerlogs.';
+const generic = 'Als uw e-mailadres gekoppeld is aan een geactiveerde SOR-polis, ontvangt u een code. In de testomgeving krijgen alleen goedgekeurde testadressen een echte e-mail; andere proefcodes staan uitsluitend in de beheerlogs.';
 const error = (status,message) => Object.assign(new Error(message),{status});
 const validDate = (v,label,kind='mut') => {
  const s=typeof v==='string'?v.trim():''; const m=/^(\d{2})-(\d{2})-(\d{4})$/.exec(s)||null;
@@ -95,7 +97,7 @@ export function validateSorApplication(payload, applicantEmail){
  if(!sorEnabled)return null;
  if(!payload||!Array.isArray(payload.werknemers)||payload.werknemers.length<1||payload.werknemers.length>500)throw error(400,'SOR-werknemerslijst ontbreekt of is te groot.');
  const e=email(applicantEmail);if(!emailOK(e)||e!==email(payload.bedrijf?.email))throw error(400,'Het SOR-e-mailadres komt niet overeen.');
- if(!e.endsWith('.invalid'))throw error(400,'Gebruik uitsluitend fictieve adressen eindigend op .invalid in staging.');
+ if(!isFictitiousEmail(e))throw error(400,'Gebruik in de testomgeving uitsluitend fictieve adressen eindigend op .invalid of een goedgekeurd testadres.');
  const signer=payload.ondertekenaar;if(signer?.akkoord!==true)throw error(400,'Digitale slotverklaring ontbreekt.');
  const workers=payload.werknemers.map(x=>worker(x));uniqueWorkers(workers);
  return {company:required(payload.bedrijf?.naam,'Verzekeringnemer'),email:e,workers,signer:{naam:required(signer.naam,'Naam ondertekenaar'),functie:required(signer.functie,'Functie ondertekenaar'),akkoord:true}};
@@ -157,9 +159,9 @@ export function createSorRouter({pool,isReady,sendMail,from}){
    const code=String(crypto.randomInt(100000,1000000)), hash=codeHash(e,code);
    const ins=await pool.query(`insert into sor_codes(email,code_hash,expires_at,attempts,issued_at) values($1,$2,now()+interval '10 minutes',0,now()) on conflict(email) do update set code_hash=excluded.code_hash,expires_at=excluded.expires_at,attempts=0,issued_at=now() where sor_codes.issued_at<now()-interval '60 seconds' returning email`,[e,hash]);
    if(ins.rowCount){
-    try {await sendMail({from,to:[e],subject:'IIB SOR — eenmalige testcode',text:'Uw testcode is '+code+'. Geldig gedurende 10 minuten.',html:'<p>Uw testcode is <b>'+code+'</b>. Geldig gedurende 10 minuten.</p>'});
-     // Only fake recipients on the isolated, explicitly dry-run staging host.
-     console.info('[SOR PROEFMAIL] '+e+' code '+code+' (10 min; geen echte e-mail)');
+    try {const sent=await sendMail({from,to:[e],subject:'IIB SOR — eenmalige testcode',text:'Uw testcode is '+code+'. Geldig gedurende 10 minuten.',html:'<p>Uw testcode is <b>'+code+'</b>. Geldig gedurende 10 minuten.</p>'});
+     // Een echt gemailde code (goedgekeurd testadres) komt niet in de logs; proefcodes voor fictieve adressen wel.
+     if(sent?.id==='proef')console.info('[SOR PROEFMAIL] '+e+' code '+code+' (10 min; geen echte e-mail)');
     }catch(err){await pool.query('delete from sor_codes where email=$1 and code_hash=$2',[e,hash]);console.error('SOR proefmail mislukt');}
    }
   }

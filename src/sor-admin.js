@@ -238,8 +238,8 @@ export function createSorAdminRouter({ pool, isReady, guard, sendMail, from, aud
     let mail = 'niet van toepassing';
     if (out.done) {
       const to = out.m.submitted_by, lines = [`Uw SOR-mutatie ${out.m.reference} is afgehandeld.`, `Polis: ${out.p.policy_number || '—'}`, `Goedgekeurd en verwerkt: ${out.goedgekeurd}`, `Niet verwerkt: ${out.afgewezen}`, 'Log in op het digitale mutatieformulier om de bijgewerkte arbeiderslijst te bekijken. Bij vragen kunt u contact opnemen met Inderson Insurance Brokers N.V.'];
-      if (!to.endsWith('.invalid')) mail = 'overgeslagen (alleen fictieve adressen in de testomgeving)';
-      else try {
+      /* In proefmodus verlaat het bericht de server alleen voor goedgekeurde testadressen (src/mail-policy.js). */
+      try {
         const r = await sendMail({ from, to: [to], subject: `SOR-mutatie ${out.m.reference} afgehandeld – Inderson Insurance Brokers N.V.`, text: lines.join('\n'), html: lines.map(l => '<p>' + l.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch])) + '</p>').join('') });
         mail = r?.id === 'proef' ? 'proef' : 'verzonden';
         await logMessage({ applicationId: out.p.application_id, channel: 'email', recipient: to, template: 'SOR-mutatiebevestiging', providerId: r?.id, status: mail });

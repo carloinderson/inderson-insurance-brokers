@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as db from './src/db.js';
+import { createSorRouter, initSor, registerPending, validateSorApplication, sorEnabled } from './src/sor.js';
 import { issueCode, verifyCode, setSession, logout, requireAdmin, adminList, roleFor } from './src/auth.js';
 import { configured as whatsappConfigured, sendTemplate, normalizePhone } from './src/whatsapp.js';
 
@@ -202,6 +203,7 @@ app.get('/api/status', (req, res) => res.json({
   whatsapp: whatsappConfigured() ? 'aan' : 'uit',
 }));
 
+app.use('/api/sor',createSorRouter({pool:db.pool,isReady:db.isReady,sendMail,from:CFG.from}));
 app.post('/api/referentie', express.json({ limit: '2kb' }), async (req, res) => {
   if (limited(req.ip, 'ref', 40, 600e3)) return res.status(429).json({ ok: false, error: 'Te veel verzoeken. Probeer het over enkele minuten opnieuw.' });
   const code = String(req.body?.code || '');
@@ -247,6 +249,11 @@ app.post('/api/aanvraag', express.json({ limit: '16mb' }), async (req, res) => {
   const replyTo = EMAIL_RE.test(String(b.replyTo || '').trim()) ? String(b.replyTo).trim() : '';
   const subject = oneLine(b.subject, 200) || `${FORMS[code]} ${ref}`;
   const applicant = findApplicant(fields, subject, replyTo);
+  let sorData=null;
+  if(code==='SOR'&&sorEnabled){
+    try { sorData=validateSorApplication(b.sor,applicant.email); if(!db.isReady()) throw Error('database'); await initSor(db.pool); }
+    catch(e){return fail(e.status||503,e.status?e.message:'SOR-testregister tijdelijk niet bereikbaar.');}
+  }
   const whatsappOptIn = whatsappConfigured() && b.whatsappOptIn === true && Boolean(applicant.phone);
 
   /* 1. Opslaan. Pas als de aanvraag veilig in de database staat, krijgt de klant een bevestiging. */
@@ -263,7 +270,7 @@ app.post('/api/aanvraag', express.json({ limit: '16mb' }), async (req, res) => {
         fs.writeFileSync(storagePath, bytes, { mode: 0o600 });
         files.push({ filename: a.filename, type: a.type, bytes: bytes.length, path: storagePath });
       }
-      const saved = await db.createApplication({ id, reference: ref, code, product: FORMS[code], ...applicant, fields, whatsappOptIn }, files);
+      const saved = await db.createApplication({ id, reference: ref, code, product: FORMS[code], ...applicant, fields, whatsappOptIn, afterCreate: sorData ? (client,applicationId) => registerPending(client,applicationId,sorData) : undefined }, files);
       if (saved.duplicate) { /* dezelfde aanvraag kwam al binnen (dubbele klik of herhaalde verzending) */
         fs.rmSync(uploadDir, { recursive: true, force: true });
         if (saved.same) return res.json({ ok: true, ref });

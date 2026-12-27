@@ -1,13 +1,12 @@
 /* SOR stap 6 — beheerportaal: polisactivering, gevarenklassen en de mutatieworkflow.
- * Uitsluitend actief op de geïsoleerde testomgeving (zelfde voorwaarden als src/sor.js).
+ * Actief onder dezelfde voorwaarden als src/sor.js (testomgeving of uitdrukkelijk ingeschakelde productie).
  * Lezen: administrator, medewerker en auditor. Verwerken: administrator en medewerker. Deactiveren: administrator.
  */
 import express from 'express';
 import crypto from 'node:crypto';
-import { sorEnabled, initSor } from './sor.js';
+import { sorEnabled, sorHost, initSor } from './sor.js';
 import { klassen, klasse, voorstel } from './sor-klassen.js';
 
-const STAGING_HOST = 'iib-staging-20261226.onrender.com';
 export const MUTATION_STATUS = { nieuw: 'Nieuw', in_behandeling: 'In behandeling', deels_verwerkt: 'Deels verwerkt', afgehandeld: 'Afgehandeld' };
 const KINDS = [['roy', 'royementen', 'Royement'], ['wij', 'wijzigingen', 'Functie- of loonwijziging'], ['aan', 'aanmeldingen', 'Aanmelding']];
 const WRITE = ['administrator', 'medewerker'];
@@ -34,14 +33,14 @@ function items(m) {
 }
 const gkFields = k => ({ gk: k.klasse, gk_omschrijving: k.omschrijving, gk_bron: 'medewerker' });
 
-export function createSorAdminRouter({ pool, isReady, guard, sendMail, from, audit = async () => {}, logMessage = async () => {}, enabled = sorEnabled, host = STAGING_HOST, init = initSor }) {
+export function createSorAdminRouter({ pool, isReady, guard, sendMail, from, audit = async () => {}, logMessage = async () => {}, enabled = sorEnabled, host = sorHost, init = initSor }) {
   const router = express.Router();
   const fail = (res, status, msg) => res.status(status).json({ ok: false, error: msg });
   router.use((req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
     if (!enabled || (host && req.hostname !== host)) return fail(res, 404, 'Niet beschikbaar.');
     if (req.method === 'POST' && ((host && req.get('origin') !== 'https://' + host) || !req.is('application/json'))) return fail(res, 403, 'Ongeldig verzoek.');
-    if (!isReady()) return fail(res, 503, 'Het testregister is tijdelijk niet bereikbaar.');
+    if (!isReady()) return fail(res, 503, 'Het register is tijdelijk niet bereikbaar.');
     Promise.resolve(init(pool)).then(() => next(), next);
   });
   router.use(express.json({ limit: '256kb' }));
@@ -256,7 +255,7 @@ export function createSorAdminRouter({ pool, isReady, guard, sendMail, from, aud
     if (e.status && e.status < 500) return fail(res, e.status, e.message);
     if (e.type === 'entity.parse.failed') return fail(res, 400, 'Het verzoek is onleesbaar.');
     console.error('SOR beheer:', e.message);
-    return fail(res, 500, 'Het SOR-testregister kon het verzoek niet verwerken.');
+    return fail(res, 500, 'Het SOR-register kon het verzoek niet verwerken.');
   });
   return router;
 }

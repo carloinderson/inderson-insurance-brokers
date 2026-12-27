@@ -29,6 +29,7 @@ function showDash(me) {
   $('#trashOps').hidden = userRole !== 'administrator';
   $('#tabAudit').hidden = userRole === 'medewerker';
   $('#tabSor').hidden = !me.sor;
+  $('#sorTestNotice').hidden = !(me.sor && me.proef);
   resetInactivity();
   const notes = [];
   if (me.sor && me.proef) notes.push('Testomgeving in proefmodus: er worden geen echte e-mails verzonden.');

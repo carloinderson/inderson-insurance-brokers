@@ -326,11 +326,11 @@ table.bt.mt{min-width:860px}table.bt.mt td:nth-child(6){max-width:190px}table.bt
 
   <!-- 1. Inloggen -->
   <section class="card login" id="v-login" hidden>
-    <div class="card-h"><h2>Inloggen</h2><p>Gebruik het e-mailadres dat bij uw geactiveerde SOR-polis hoort. Alleen fictieve testadressen zijn toegestaan.</p></div>
+    <div class="card-h"><h2>Inloggen</h2><p>Gebruik het e-mailadres dat bij uw geactiveerde SOR-polis hoort. U ontvangt een eenmalige code van zes cijfers per e-mail.<span id="test-hint" hidden> Alleen fictieve of goedgekeurde testadressen zijn toegestaan.</span></p></div>
     <div class="card-b">
       <div class="logingrid">
         <div class="lbox">
-          <label class="f" for="login-email">Inloggen<small>Uw e-mailadres</small><input id="login-email" type="email" autocomplete="email" inputmode="email" placeholder="test@example.invalid"></label>
+          <label class="f" for="login-email">Inloggen<small>Uw e-mailadres</small><input id="login-email" type="email" autocomplete="email" inputmode="email" placeholder="naam@uwbedrijf.sr"></label>
           <button type="button" class="primary" id="btn-code">Code versturen</button>
         </div>
         <div class="lbox dis" id="code-box">
@@ -443,7 +443,6 @@ table.bt.mt{min-width:860px}table.bt.mt td:nth-child(6){max-width:190px}table.bt
 
 <script>
 (function(){
-if(location.hostname!=='iib-staging-20261226.onrender.com'){document.body.innerHTML='<main class="wrap"><h1>Deze testpagina is niet beschikbaar.</h1><p>Gebruik uitsluitend de geïsoleerde testomgeving.</p></main>';return}
 var activePolicy=null, idem=null;
 var REDENEN = ['Ontslag','Eigen vertrek','Einde contract','Pensioen','Overlijden','Overig'];
 var NF = ['naam','voornaam','geb','g','id','adres','huisnr','functie','loon','indienst'];
@@ -548,7 +547,7 @@ function cooldown(sec){var b=$('btn-opnieuw');b.disabled=true;clearInterval(cdT)
   cdT=setInterval(function(){sec--;$('cooldown').textContent=sec>0?'(over '+sec+' s)':'';if(sec<=0){clearInterval(cdT);b.disabled=false}},1000)}
 function codeBox(aan){$('code-box').classList.toggle('dis',!aan);$('code').disabled=!aan;$('btn-open').disabled=!aan}
 function loginEmail(){return $('login-email').value.trim().toLowerCase()}
-async function sorApi(path,body){var r=await fetch('/api/sor'+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});var j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'Het testregister is tijdelijk niet beschikbaar.');return j}
+async function sorApi(path,body){var r=await fetch('/api/sor'+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});var j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'Het SOR-register is tijdelijk niet beschikbaar.');return j}
 async function vraagCode(){
  var e=loginEmail(),msg=$('login-msg');if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){msg.className='msg err';msg.textContent='Vul een geldig e-mailadres in.';return}
  if($('btn-code').disabled)return;$('btn-code').disabled=true;msg.textContent='Code aanvragen…';msg.className='msg';
@@ -815,8 +814,12 @@ function koppelingVoor(functie,h){
 function gkVelden(functie,h){var g=koppelingVoor(functie,h)||{};return {gk:g.k==null?'':String(g.k),gk_omschrijving:g.oms||'',gk_bron:g.bron||'beoordelen'}}
 
 /* ---------- start ---------- */
-$('demo').hidden=false;
-show('login');
+/* De server bepaalt of het register beschikbaar is en of dit de testomgeving is. */
+fetch('/api/sor/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+  if(!j||!j.ok)throw Error('niet beschikbaar');
+  if(j.omgeving==='test'){$('demo').hidden=false;$('test-hint').hidden=false;$('login-email').placeholder='test@example.invalid'}
+  show('login');
+}).catch(function(){document.body.innerHTML='<main class="wrap" style="padding:48px 20px"><h1>Het digitale mutatieformulier is op dit moment niet beschikbaar.</h1><p>Neem voor mutaties contact op met Inderson Insurance Brokers N.V. via info@indersoninsurancebrokers.com of WhatsApp (+597) 89 444 22.</p></main>'});
 })();
 </script>
 </body></html>

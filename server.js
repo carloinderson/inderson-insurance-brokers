@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as db from './src/db.js';
-import { createSorRouter, initSor, registerPending, validateSorApplication, sorEnabled } from './src/sor.js';
+import { createSorRouter, initSor, registerPending, validateSorApplication, sorEnabled, sorMode, sorHost } from './src/sor.js';
 import { createSorAdminRouter } from './src/sor-admin.js';
 import { realDelivery, testRecipients } from './src/mail-policy.js';
 import { issueCode, verifyCode, setSession, logout, requireAdmin, adminList, roleFor } from './src/auth.js';
@@ -264,9 +264,11 @@ app.post('/api/aanvraag', express.json({ limit: '16mb' }), async (req, res) => {
   const subject = oneLine(b.subject, 200) || `${FORMS[code]} ${ref}`;
   const applicant = findApplicant(fields, subject, replyTo);
   let sorData=null;
-  if(code==='SOR'&&sorEnabled){
+  /* Productie: een aanvraag vanaf een nog niet ververste (oude) formulierpagina bevat geen gestructureerde lijst.
+     Die aanvraag wordt gewoon aangenomen en door kantoor verwerkt; alleen de registerkoppeling ontbreekt dan. */
+  if(code==='SOR'&&sorEnabled&&!(sorMode==='productie'&&b.sor===undefined)){
     try { sorData=validateSorApplication(b.sor,applicant.email); if(!db.isReady()) throw Error('database'); await initSor(db.pool); }
-    catch(e){return fail(e.status||503,e.status?e.message:'SOR-testregister tijdelijk niet bereikbaar.');}
+    catch(e){return fail(e.status||503,e.status?e.message:'Het SOR-register is tijdelijk niet bereikbaar.');}
   }
   const whatsappOptIn = whatsappConfigured() && b.whatsappOptIn === true && Boolean(applicant.phone);
 
@@ -333,7 +335,6 @@ app.post('/api/aanvraag', express.json({ limit: '16mb' }), async (req, res) => {
 
 /* ---------- afgeschermd beheerportaal ---------- */
 const STATUS = { nieuw: 'Nieuw', in_behandeling: 'In behandeling', wacht_op_klant: 'Aanvullende informatie nodig', doorgestuurd: 'Doorgestuurd naar verzekeraar', afgerond: 'Afgerond', afgewezen: 'Afgewezen' };
-const STAGING_HOST = 'iib-staging-20261226.onrender.com';
 const needDb = (req, res, next) => db.isReady() ? next() : res.status(503).json({ ok: false, error: 'De database is niet bereikbaar. Probeer het over enkele minuten opnieuw.' });
 app.use('/api/admin', needDb);
 
@@ -343,7 +344,7 @@ app.post('/api/admin/login/start', express.json({ limit: '2kb' }), async (req, r
     const email = String(req.body?.email || '').trim().toLowerCase();
     /* Uitsluitend op de geïsoleerde testomgeving (fictieve gegevens, proefmodus): de code wordt niet gemaild maar
        staat in de Render-logs van de stagingdienst. In productie blijft een werkende e-mailkoppeling verplicht. */
-    const stagingLogin = sorEnabled && CFG.dryRun && req.hostname === STAGING_HOST;
+    const stagingLogin = sorMode === 'test' && CFG.dryRun && req.hostname === sorHost;
     if (!mailConfigured() && !stagingLogin) return res.status(503).json({ ok: false, error: 'Inloggen is tijdelijk niet beschikbaar. Neem contact op met de beheerder.' });
     let realCode = false;
     if (limited(email, 'login-account', 3, 600e3)) return res.status(429).json({ ok: false, error: 'Te veel pogingen. Probeer het over tien minuten opnieuw.' });
@@ -379,7 +380,7 @@ app.post('/api/admin/login/verify', express.json({ limit: '2kb' }), async (req, 
 app.post('/api/admin/logout', requireAdmin(async (req, res) => { await logout(req, res); await db.audit(req.adminEmail, 'afgemeld', { ip: req.ip }); res.json({ ok: true }); }));
 app.get('/api/admin/me', requireAdmin(async (req, res) => res.json({
   ok: true, email: req.adminEmail, rol: req.adminRole, beheerders: adminList().length,
-  mail: mailConfigured(), whatsapp: whatsappConfigured(), sor: sorEnabled && req.hostname === STAGING_HOST, proef: CFG.dryRun,
+  mail: mailConfigured(), whatsapp: whatsappConfigured(), sor: sorEnabled && req.hostname === sorHost, proef: CFG.dryRun,
 })));
 app.get('/api/admin/applications', requireAdmin(async (req, res) => res.json({
   ok: true,
@@ -500,7 +501,7 @@ app.get('/api/admin/management', requireAdmin(async (req, res) => {
   `, [days, includeTests]);
   res.json({ ok: true, period: String(req.query.period || '30'), includeTests, generatedAt: new Date().toISOString(), ...rows[0].metrics });
 }, ['administrator']));
-/* SOR-beheerportaal (stap 6): alleen actief op de geïsoleerde testomgeving. */
+/* SOR-beheerportaal: actief in de testomgeving en in productie zodra SOR daar uitdrukkelijk is ingeschakeld (zie src/sor.js). */
 app.use('/api/admin/sor', createSorAdminRouter({ pool: db.pool, isReady: db.isReady, guard: requireAdmin, sendMail, from: CFG.from, audit: db.audit, logMessage: db.logMessage }));
 app.get('/api/admin/audit', requireAdmin(async (req, res) => res.json({ ok: true, items: await db.listAudit(req.query.limit) }), ['administrator', 'auditor']));
 app.use('/api/webhooks/whatsapp',

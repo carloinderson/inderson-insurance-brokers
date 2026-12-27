@@ -1,20 +1,35 @@
-/* SOR stage 5 — separate customer authentication and pending mutations.
- * Only enabled on the explicit staging database and in dry-run mail mode.
- * No customer data is imported and no production credentials are used.
+/* SOR — klantauthenticatie, werknemersregister en mutaties.
+ * Twee omgevingen, elk met harde voorwaarden; zonder die voorwaarden bestaat het register niet (404):
+ *  - test:      de geïsoleerde stagingdatabase, e-mail in proefmodus, uitsluitend fictieve of goedgekeurde testadressen.
+ *  - productie: SOR_ENABLED=1, SOR_ORIGIN (https-adres van de website), werkende e-mail (geen proefmodus) en een database.
+ *               Geen testgegevens, geen codes in de logs.
  */
 import express from 'express';
 import crypto from 'node:crypto';
 import { isTestRecipient } from './mail-policy.js';
-const ORIGIN = 'https://iib-staging-20261226.onrender.com';
+const STAGING_ORIGIN = 'https://iib-staging-20261226.onrender.com';
 const DATABASE = 'iib_sor_staging_db_20261226';
 const HOST = 'dpg-dco4fhcs728c73fvnnk0-a';
-/* Testomgeving: fictieve adressen (.invalid) of een uitdrukkelijk goedgekeurd testadres (MAIL_TEST_RECIPIENTS). */
-const isFictitiousEmail = e => emailOK(e) && (e.endsWith('.invalid') || isTestRecipient(e));
-export const sorEnabled = (() => {
+const secret = process.env.APP_SECRET || '';
+const envText = k => (process.env[k] || '').trim();
+const stagingOk = (() => {
   try { const u = new URL(process.env.DATABASE_URL || '');
-    return process.env.SOR_STAGING_ENABLED === '1' && process.env.MAIL_DRY_RUN === '1' && u.hostname === HOST && u.pathname === '/' + DATABASE && (process.env.APP_SECRET || '').length >= 32;
+    return process.env.SOR_STAGING_ENABLED === '1' && process.env.MAIL_DRY_RUN === '1' && u.hostname === HOST && u.pathname === '/' + DATABASE && secret.length >= 32;
   } catch { return false; }
 })();
+const productionOrigin = (() => {
+  try { const u = new URL(envText('SOR_ORIGIN')); return u.protocol === 'https:' && u.origin !== STAGING_ORIGIN && !u.hostname.endsWith('.onrender.com') ? u.origin : ''; } catch { return ''; }
+})();
+const productionOk = !stagingOk && envText('SOR_ENABLED') === '1' && process.env.SOR_STAGING_ENABLED !== '1' && process.env.MAIL_DRY_RUN !== '1'
+  && Boolean(envText('RESEND_API_KEY')) && Boolean(envText('DATABASE_URL')) && secret.length >= 32 && Boolean(productionOrigin);
+if (envText('SOR_ENABLED') === '1' && !stagingOk && !productionOk) console.warn('LET OP: SOR_ENABLED=1, maar niet aan alle voorwaarden is voldaan (SOR_ORIGIN, e-mail, database, APP_SECRET); het SOR-register blijft uit.');
+export const sorMode = stagingOk ? 'test' : productionOk ? 'productie' : '';
+export const sorEnabled = Boolean(sorMode);
+export const sorOrigin = stagingOk ? STAGING_ORIGIN : productionOk ? productionOrigin : '';
+export const sorHost = sorOrigin ? new URL(sorOrigin).hostname : '';
+const TEST = sorMode === 'test';
+/* Testomgeving: fictieve adressen (.invalid) of een uitdrukkelijk goedgekeurd testadres (MAIL_TEST_RECIPIENTS). Productie: elk geldig adres. */
+const isAllowedEmail = e => emailOK(e) && (!TEST || e.endsWith('.invalid') || isTestRecipient(e));
 const schema = `
 create table if not exists sor_policies (
  id uuid primary key, application_id uuid not null unique references applications(id),
@@ -58,7 +73,6 @@ alter table sor_mutations add column if not exists handled_by text;
 alter table sor_audit add column if not exists detail text;
 create index if not exists sor_mutations_status_idx on sor_mutations(status);
 `;
-const secret = process.env.APP_SECRET || '';
 const hmac = (kind,value) => crypto.createHmac('sha256',secret).update('iib-sor:'+kind+':'+value).digest('hex');
 const digest = x => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const text = (x,n=160) => typeof x==='string'?x.trim().slice(0,n):'';
@@ -67,7 +81,7 @@ const uuid = x => typeof x==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[
 const emailOK = x => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(x);
 const codeHash = (e,c) => hmac('code',e+':'+c);
 const equal = (a,b) => {const a1=Buffer.from(a||''),b1=Buffer.from(b||'');return a1.length===b1.length&&crypto.timingSafeEqual(a1,b1)};
-const generic = 'Als uw e-mailadres gekoppeld is aan een geactiveerde SOR-polis, ontvangt u een code. In de testomgeving krijgen alleen goedgekeurde testadressen een echte e-mail; andere proefcodes staan uitsluitend in de beheerlogs.';
+const generic = 'Als uw e-mailadres gekoppeld is aan een geactiveerde SOR-polis, ontvangt u een code per e-mail.' + (TEST ? ' In de testomgeving krijgen alleen goedgekeurde testadressen een echte e-mail; andere proefcodes staan uitsluitend in de beheerlogs.' : ' De code is 10 minuten geldig.');
 const error = (status,message) => Object.assign(new Error(message),{status});
 const validDate = (v,label,kind='mut') => {
  const s=typeof v==='string'?v.trim():''; const m=/^(\d{2})-(\d{2})-(\d{4})$/.exec(s)||null;
@@ -97,7 +111,7 @@ export function validateSorApplication(payload, applicantEmail){
  if(!sorEnabled)return null;
  if(!payload||!Array.isArray(payload.werknemers)||payload.werknemers.length<1||payload.werknemers.length>500)throw error(400,'SOR-werknemerslijst ontbreekt of is te groot.');
  const e=email(applicantEmail);if(!emailOK(e)||e!==email(payload.bedrijf?.email))throw error(400,'Het SOR-e-mailadres komt niet overeen.');
- if(!isFictitiousEmail(e))throw error(400,'Gebruik in de testomgeving uitsluitend fictieve adressen eindigend op .invalid of een goedgekeurd testadres.');
+ if(!isAllowedEmail(e))throw error(400,'Gebruik in de testomgeving uitsluitend fictieve adressen eindigend op .invalid of een goedgekeurd testadres.');
  const signer=payload.ondertekenaar;if(signer?.akkoord!==true)throw error(400,'Digitale slotverklaring ontbreekt.');
  const workers=payload.werknemers.map(x=>worker(x));uniqueWorkers(workers);
  return {company:required(payload.bedrijf?.naam,'Verzekeringnemer'),email:e,workers,signer:{naam:required(signer.naam,'Naam ondertekenaar'),functie:required(signer.functie,'Functie ondertekenaar'),akkoord:true}};
@@ -111,6 +125,7 @@ export async function registerPending(client,applicationId,data){
 }
 async function tx(pool,fn){const c=await pool.connect();try{await c.query('begin');const v=await fn(c);await c.query('commit');return v}catch(e){await c.query('rollback').catch(()=>{});throw e}finally{c.release()}}
 async function seed(pool){
+ if(!TEST)return; // fictieve testpolissen bestaan uitsluitend in de testomgeving
  const fixtures=[
  ['IIB-20261226-SOR900','SOR-TEST-001','Voorbeeld Handelmaatschappij N.V.','test@example.invalid'],
  ['IIB-20261226-SOR901','SOR-TEST-002','Voorbeeld Transport N.V.','test@example.invalid'],
@@ -131,7 +146,7 @@ async function seed(pool){
 let init;
 export function initSor(pool){
  if(!sorEnabled||!pool)return Promise.resolve(false);
- if(!init)init=(async()=>{await pool.query(schema);await seed(pool);await pool.query("delete from sor_codes where expires_at<now()-interval '1 day'; delete from sor_sessions where expires_at<now(); delete from sor_limits where expires_at<now()");console.info('SOR staging: register en dossiers gereed');return true})().catch(e=>{init=null;throw e});
+ if(!init)init=(async()=>{await pool.query(schema);await seed(pool);await pool.query("delete from sor_codes where expires_at<now()-interval '1 day'; delete from sor_sessions where expires_at<now(); delete from sor_limits where expires_at<now()");console.info('SOR ('+sorMode+'): register en dossiers gereed');return true})().catch(e=>{init=null;throw e});
  return init;
 }
 const eligibleSQL="select p.id,p.company,p.policy_number,p.updated_at,a.reference from sor_policies p join applications a on a.id=p.application_id where p.active and a.deleted_at is null and a.code='SOR' and lower(a.applicant_email)=p.email and p.email=$1";
@@ -144,25 +159,26 @@ const fail=(res,status,msg)=>res.status(status).json({ok:false,error:msg});
 export function createSorRouter({pool,isReady,sendMail,from}){
  const router=express.Router();
  router.use((req,res,next)=>{res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'});
-  if(!sorEnabled||req.hostname!=='iib-staging-20261226.onrender.com')return fail(res,404,'Niet beschikbaar.');
-  if(req.method==='POST'&&(req.get('origin')!==ORIGIN||!req.is('application/json')))return fail(res,403,'Ongeldig verzoek.');
-  if(!isReady())return fail(res,503,'Het testregister is tijdelijk niet bereikbaar.');
+  if(!sorEnabled||req.hostname!==sorHost)return fail(res,404,'Niet beschikbaar.');
+  if(req.method==='POST'&&(req.get('origin')!==sorOrigin||!req.is('application/json')))return fail(res,403,'Ongeldig verzoek.');
+  if(!isReady())return fail(res,503,'Het register is tijdelijk niet bereikbaar.');
   initSor(pool).then(()=>next(),next);
  });
  router.use(express.json({limit:'512kb'}));
- router.get('/status',(_q,res)=>res.json({ok:true,register:'gereed',mail:'proef',data:'fictief'}));
+ router.get('/status',(_q,res)=>res.json({ok:true,register:'gereed',omgeving:sorMode,...(TEST?{mail:'proef',data:'fictief'}:{})}));
  router.post('/login/start',async(req,res)=>{
   const e=email(req.body?.email); if(!emailOK(e))return fail(res,400,'Vul een geldig e-mailadres in.');
   if(await limit(pool,'start-ip:'+req.ip,20,900))return fail(res,429,'Te veel verzoeken. Probeer later.');
   const over=await limit(pool,'start-mail:'+e,4,900);
-  if(!over&&isFictitiousEmail(e)&&(await pool.query(eligibleSQL,[e])).rowCount){
+  if(!over&&isAllowedEmail(e)&&(await pool.query(eligibleSQL,[e])).rowCount){
    const code=String(crypto.randomInt(100000,1000000)), hash=codeHash(e,code);
    const ins=await pool.query(`insert into sor_codes(email,code_hash,expires_at,attempts,issued_at) values($1,$2,now()+interval '10 minutes',0,now()) on conflict(email) do update set code_hash=excluded.code_hash,expires_at=excluded.expires_at,attempts=0,issued_at=now() where sor_codes.issued_at<now()-interval '60 seconds' returning email`,[e,hash]);
    if(ins.rowCount){
-    try {const sent=await sendMail({from,to:[e],subject:'IIB SOR — eenmalige testcode',text:'Uw testcode is '+code+'. Geldig gedurende 10 minuten.',html:'<p>Uw testcode is <b>'+code+'</b>. Geldig gedurende 10 minuten.</p>'});
+    try {const intro=TEST?'Uw testcode is ':'Uw eenmalige inlogcode voor het SOR-mutatieformulier van Inderson Insurance Brokers N.V. is ',outro='. De code is 10 minuten geldig.'+(TEST?'':' Heeft u deze code niet aangevraagd, dan kunt u dit bericht negeren.');
+     const sent=await sendMail({from,to:[e],subject:TEST?'IIB SOR — eenmalige testcode':'Uw inlogcode – SOR-mutatieformulier Inderson Insurance Brokers N.V.',text:intro+code+outro,html:'<p>'+intro+'<b>'+code+'</b>'+outro+'</p>'});
      // Een echt gemailde code (goedgekeurd testadres) komt niet in de logs; proefcodes voor fictieve adressen wel.
-     if(sent?.id==='proef')console.info('[SOR PROEFMAIL] '+e+' code '+code+' (10 min; geen echte e-mail)');
-    }catch(err){await pool.query('delete from sor_codes where email=$1 and code_hash=$2',[e,hash]);console.error('SOR proefmail mislukt');}
+     if(TEST&&sent?.id==='proef')console.info('[SOR PROEFMAIL] '+e+' code '+code+' (10 min; geen echte e-mail)');
+    }catch(err){await pool.query('delete from sor_codes where email=$1 and code_hash=$2',[e,hash]);console.error('SOR-inlogcode verzenden mislukt');}
    }
   }
   res.json({ok:true,message:generic});
@@ -226,6 +242,6 @@ export function createSorRouter({pool,isReady,sendMail,from}){
   });
   res.json({ok:true,...result});
  });
- router.use((e,req,res,next)=>{if(res.headersSent)return next(e);if(e.status&&e.status<500)return fail(res,e.status,e.message);console.error('SOR backend:',e.message);return fail(res,500,'Het SOR-testregister kon het verzoek niet verwerken.')});
+ router.use((e,req,res,next)=>{if(res.headersSent)return next(e);if(e.status&&e.status<500)return fail(res,e.status,e.message);console.error('SOR backend:',e.message);return fail(res,500,'Het SOR-register kon het verzoek niet verwerken.')});
  return router;
 }

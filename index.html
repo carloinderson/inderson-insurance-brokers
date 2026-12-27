@@ -5,18 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#012A4F">
 <meta name="format-detection" content="telephone=no">
-<link rel="icon" href="assets/logo-navy.png">
-<link rel="apple-touch-icon" href="assets/logo-navy.png">
+<link rel="icon" href="assets/logo-inderson.png">
+<link rel="apple-touch-icon" href="assets/logo-inderson.png">
 <title>Inderson Insurance Brokers N.V.</title>
 <meta name="description" content="Inderson Insurance Brokers N.V. is een onafhankelijke verzekeringsmakelaar in Paramaribo, Suriname. Vraag direct online uw ziektekosten-, SOR-, reis-, brand-, WAM- of CAR-verzekering aan.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Red+Hat+Text:wght@400;500;600&family=Cormorant+Garamond:ital,wght@1,500;1,600&display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="assets/flyers/01-general.jpg">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Red+Hat+Text:wght@400;500;600&family=Montserrat:wght@600&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="assets/slides/01-wam.jpg">
 <style>
 /* VOICE: formeel, rustig, betrouwbaar; een makelaar die u persoonlijk kent.
-   IDEA: de flyers zijn het gezicht van het kantoor; pagina 1 is een rustig podium waarop ze elkaar om de 3 seconden aflossen.
-   COLOUR and TYPE: logo-navy #012A4F dominant, wit, staalblauw als steun; Red Hat Display/Text, Cormorant cursief alleen voor de slogan in de voet.
-   LAYOUT: navy podium met wisselende flyer en witte aanvraagknop op de flyer, daarna witte banden, navy footer met de toren-badge. */
+   IDEA: de foto's zijn het gezicht van het kantoor; pagina 1 is een rustig podium waarop ze elkaar om de 4 seconden aflossen.
+   COLOUR and TYPE: logo-navy #012A4F dominant, wit, staalblauw als steun; Red Hat Display/Text; de slogan in Montserrat SemiBold, het lettertype van "Insurance Brokers N.V." in het logo.
+   LAYOUT: navy podium met wisselende foto met lichtglans, daarna witte banden, navy footer met de toren-badge. */
 :root{color-scheme:light;
 --navy:#012A4F;--navy-2:#0B3A66;--steel:#5C86B0;--wa:#1FA855;
 --bg:#ffffff;--soft:#EEF3F8;--ink:#0d1b2a;--muted:#4a5a6b;--line:#d6e0ea;--card:#ffffff;--head:#012A4F;--err:#b42318;--errbg:#fdecea}
@@ -24,7 +24,7 @@
 :root[data-theme=dark]{color-scheme:dark;--bg:#07182b;--soft:#0c2036;--ink:#e8eef5;--muted:#9fb1c4;--line:#1d3a58;--card:#0f2740;--head:#ffffff;--err:#ff9a8f;--errbg:#3a1512}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-html{scroll-behavior:smooth;scroll-padding-top:96px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html{scroll-behavior:smooth;scroll-padding-top:112px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;-webkit-tap-highlight-color:transparent;overflow-wrap:break-word;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;color:var(--head);line-height:1.08;text-wrap:balance;margin:0 0 .5em}
 h2{font-size:clamp(28px,3.4vw,42px);font-weight:700}h3{font-size:20px;font-weight:600}
@@ -48,18 +48,17 @@ p{margin:0 0 1em;max-width:68ch}a{color:inherit}
 /* header */
 header{position:sticky;top:0;z-index:20;background:var(--bg);background:color-mix(in srgb,var(--bg) 93%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .hdr{display:flex;align-items:center;gap:20px;padding:10px max(5vw,18px);max-width:1340px;margin:0 auto}
-.brand{display:flex;align-items:center;gap:14px;text-decoration:none;margin-inline-end:auto}
-.brand img{width:66px;height:auto;flex:none;background:#fff;border-radius:50%}
+.brand{display:flex;flex-direction:column;align-items:center;gap:5px;text-decoration:none;margin-inline-end:auto}
+.brand img{width:62px;height:auto;flex:none;background:#fff;border-radius:50%}
 .lockup{display:block;width:clamp(158px,17vw,214px);color:var(--head)}
-.wm{display:block;aspect-ratio:692/175;background:currentColor;-webkit-mask:url(assets/wordmark.png) center/contain no-repeat;mask:url(assets/wordmark.png) center/contain no-repeat}
-.tag{display:block;width:100%;height:auto;margin-top:6px;fill:currentColor}
+.tag{display:block;width:100%;height:auto;fill:currentColor}
 nav ul{display:flex;gap:4px;list-style:none;margin:0;padding:0}
 nav a{display:block;white-space:nowrap;padding:10px 12px;text-decoration:none;font:500 15px "Red Hat Display",system-ui,sans-serif;border-radius:8px}
 nav a:hover{background:var(--soft)}
 .menu{display:none;background:none;border:1px solid var(--line);border-radius:10px;width:46px;height:46px;color:var(--ink);font-size:20px}
 @media(max-width:1240px){.menu{display:block}nav{position:absolute;top:100%;left:0;right:0;background:var(--bg);border-bottom:1px solid var(--line);display:none}nav.open{display:block}nav ul{flex-direction:column;padding:8px max(5vw,18px) 16px}}
-@media(max-width:640px){.hdr .b-navy{display:none}.brand img{width:56px}.hdr{gap:12px;padding-block:8px}html{scroll-padding-top:84px}}
-@media(max-width:370px){.brand{gap:10px}.brand img{width:48px}.lockup{width:136px}.hdr{padding-inline:12px}}
+@media(max-width:640px){.hdr .b-navy{display:none}.brand img{width:54px}.hdr{gap:12px;padding-block:8px}html{scroll-padding-top:96px}}
+@media(max-width:370px){.brand img{width:48px}.lockup{width:150px}.hdr{padding-inline:12px}}
 </style>
 </head>
 <body>
@@ -92,10 +91,9 @@ nav a:hover{background:var(--soft)}
 <header>
  <div class="hdr">
   <a class="brand" href="#top" aria-label="Inderson Insurance Brokers N.V. – A Tower of Strength. A Foundation of Trust. Naar boven">
-   <img src="assets/logo-navy.png" alt="" width="508" height="520">
+   <img src="assets/logo-inderson.png" alt="" width="640" height="640">
    <span class="lockup">
-    <span class="wm"></span>
-    <svg class="tag" viewBox="0 0 692 36" aria-hidden="true"><text x="0" y="27" textLength="692" lengthAdjust="spacingAndGlyphs" font-family="'Red Hat Display',system-ui,sans-serif" font-weight="600" font-size="29">A Tower of Strength. A Foundation of Trust.</text></svg>
+    <svg class="tag" viewBox="0 0 692 36" aria-hidden="true"><text x="0" y="27" textLength="692" lengthAdjust="spacing" font-family="'Montserrat',system-ui,sans-serif" font-weight="600" font-size="24.5">A Tower of Strength. A Foundation of Trust.</text></svg>
    </span>
   </a>
   <button class="menu" aria-label="Menu openen" aria-expanded="false" id="menuBtn">☰</button>
@@ -106,22 +104,20 @@ nav a:hover{background:var(--soft)}
    <li><a href="#klachten">Klachtenprocedure</a></li>
    <li><a href="#contact">Contact</a></li>
   </ul></nav>
-  <a class="btn b-navy" href="https://inderson.digital/#verzekeringen">Online aanvragen</a>
+  <a class="btn b-navy" href="https://wa.me/5978944422" target="_blank" rel="noopener"><svg><use href="#i-wa"/></svg>Neem contact op</a>
  </div>
 </header>
 
 <main id="top">
 <style>
-/* pagina 1: het podium met de flyers */
+/* pagina 1: het podium met de foto's */
 .hero{background:radial-gradient(70% 90% at 80% 0,#12406d 0,transparent 60%),var(--navy);color:#fff;padding:clamp(14px,2vw,26px) max(4vw,16px) clamp(26px,3.4vw,44px)}
-.stage{position:relative;container-type:size;height:max(400px,min(clamp(420px,56vw,840px),calc(100vh - 215px)));height:max(400px,min(clamp(420px,56vw,840px),calc(100svh - 215px)));max-width:1340px;margin:0 auto;border-radius:22px;overflow:hidden;background:#01203d;box-shadow:0 30px 70px -40px #000}
+.stage{position:relative;aspect-ratio:2060/763;max-width:1340px;margin:0 auto;border-radius:22px;overflow:hidden;background:#01203d;box-shadow:0 30px 70px -40px #000}
 .slide{position:absolute;inset:0;display:grid;place-items:center;opacity:0;visibility:hidden;transition:opacity .8s ease,visibility 0s .8s}
 .slide.on{opacity:1;visibility:visible;transition:opacity .8s ease}
-.slide .bg{position:absolute;inset:-10%;width:120%;height:120%;object-fit:cover;filter:blur(26px) saturate(1.1) brightness(.62)}
-.frame{position:relative;width:min(100cqw,calc(100cqh*var(--w)/var(--h)));aspect-ratio:var(--w)/var(--h);overflow:hidden;box-shadow:0 0 90px -10px #000b;transform:scale(1.03);transition:transform 3.4s cubic-bezier(.2,.6,.2,1)}
+.frame{position:absolute;inset:0;overflow:hidden;transform:scale(1.03);transition:transform 3.4s cubic-bezier(.2,.6,.2,1)}
 .slide.on .frame{transform:none}
 .frame>img{width:100%;height:100%;display:block;object-fit:cover}
-@supports not (width:1cqw){.frame{width:auto;height:100%;max-width:100%}}
 .sheen{position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 36%,#ffffff12 43%,#ffffff6b 50%,#ffffff12 57%,transparent 64%);transform:translateX(-115%)}
 .slide.on .sheen{animation:sheen 1.7s .35s cubic-bezier(.45,.2,.55,.8) both}
 @keyframes sheen{to{transform:translateX(115%)}}
@@ -138,119 +134,52 @@ nav a:hover{background:var(--soft)}
 .arrow:focus-visible,.pp:focus-visible{outline:3px solid #7fb2e5;outline-offset:2px}
 .arrow svg,.pp svg{width:22px;height:22px}
 .arrow.prev{left:14px;top:50%;margin-top:-23px}.arrow.next{right:14px;top:50%;margin-top:-23px}
-.pp{left:14px;bottom:16px;width:40px;height:40px}.pp svg{width:18px;height:18px}
+.pp{right:14px;bottom:16px;width:40px;height:40px}.pp svg{width:18px;height:18px}
 .prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:#ffffff26;z-index:2}
 .prog i{display:block;height:100%;width:0;background:#fff}
-.prog i.run{animation:fill 3s linear both}
+.prog i.run{animation:fill 4s linear both}
 @keyframes fill{to{width:100%}}
-.rail{display:flex;gap:8px;max-width:1340px;margin:16px auto 0;overflow-x:auto;scrollbar-width:none;padding:2px}
-.rail::-webkit-scrollbar{display:none}
-.rail button{all:unset;box-sizing:border-box;flex:none;cursor:pointer;font:500 14.500px "Red Hat Display",system-ui,sans-serif;color:#c9d8e8;padding:9px 15px;border-radius:999px;border:1px solid #ffffff33;white-space:nowrap;transition:background .2s,color .2s}
-.rail button:hover{background:#ffffff14}
-.rail button:focus-visible{outline:3px solid #7fb2e5;outline-offset:2px}
-.rail button[aria-current=true]{background:#fff;color:var(--navy);border-color:#fff;font-weight:700}
 .contact-row{display:flex;flex-wrap:wrap;gap:12px 14px;align-items:center;max-width:1340px;margin:20px auto 0}
 .contact-row .b-line{color:#fff}
 .contact-row small{color:#a9c3de;font-size:14.500px;margin-inline-start:6px}
-@media(max-height:520px) and (orientation:landscape){.stage{height:max(250px,calc(100vh - 96px));height:max(250px,calc(100svh - 96px))}header{position:static}}
+@media(max-height:520px) and (orientation:landscape){header{position:static}}
 @media(max-width:700px){
  .hero{padding-inline:0;padding-top:0}
- .rail button{padding:11px 16px}
- .stage{border-radius:0;height:max(380px,min(125vw,calc(100vh - 150px)));height:max(380px,min(125vw,calc(100svh - 150px)))}
- .arrow{width:40px;height:40px;margin-top:-20px}.arrow.prev{left:8px}.arrow.next{right:8px}
- .pp{left:8px;bottom:12px}
+ .stage{border-radius:0}
+ .arrow{width:34px;height:34px;margin-top:-17px}.arrow.prev{left:8px}.arrow.next{right:8px}
+ .pp{right:8px;bottom:10px;width:34px;height:34px}
  .cta{padding:10px 12px 9px;border-radius:13px;width:clamp(138px,40%,190px);gap:1px}.cta svg{width:21px;height:21px;margin-bottom:2px}.cta span{font-size:12px}.cta strong{font-size:14.500px}.cta em{font-size:13px;margin-top:4px}
- .rail,.contact-row{padding-inline:16px}.contact-row small{margin:0;width:100%}
+ .contact-row{padding-inline:16px}.contact-row small{margin:0;width:100%}
 }
 </style>
 <section class="hero" id="verzekeringen" aria-labelledby="h1">
  <h1 id="h1" class="vh">Inderson Insurance Brokers N.V. – de onafhankelijke verzekeringsmakelaar voor particulieren en bedrijven in Suriname</h1>
- <div class="stage" id="stage" role="region" aria-roledescription="carrousel" aria-label="Onze verzekeringen">
+ <div class="stage" id="stage" role="region" aria-roledescription="carrousel" aria-label="Onze verzekeringen in beeld">
 
-  <div class="slide on" data-chip="0">
-   <img class="bg" src="assets/flyers/bg-01.jpg" alt="">
-   <div class="frame" style="--w:1122;--h:1402"><img src="assets/flyers/01-general.jpg" width="1122" height="1402" alt="De onafhankelijke verzekeringsmakelaar voor particulieren en bedrijven in Suriname. Wij werken voor ú, niet voor de verzekeraar." fetchpriority="high"><span class="sheen"></span></div>
+  <div class="slide on">
+   <div class="frame"><img src="assets/slides/01-wam.jpg" width="2060" height="763" alt="De gordel beschermt u. Onze verzekering beschermt de rest. – Inderson Insurance Brokers N.V." fetchpriority="high"><span class="sheen"></span></div>
   </div>
 
-  <div class="slide" data-chip="0" inert>
-   <img class="bg" data-src="assets/flyers/bg-02.jpg" alt="">
-   <div class="frame" style="--w:1122;--h:1402"><img data-src="assets/flyers/02-general.jpg" width="1122" height="1402" alt="De onafhankelijke verzekeringsmakelaar voor particulieren en bedrijven in Suriname. Wij werken voor ú, niet voor de verzekeraar."><span class="sheen"></span></div>
+  <div class="slide" inert>
+   <div class="frame"><img data-src="assets/slides/02-brand.jpg" width="2060" height="763" alt="Zorgeloos wonen begint met de juiste bescherming. – Inderson Insurance Brokers N.V."><span class="sheen"></span></div>
   </div>
 
-  <div class="slide" data-chip="1" inert>
-   <img class="bg" data-src="assets/flyers/bg-03.jpg" alt="">
-   <div class="frame" style="--w:1122;--h:1402"><img data-src="assets/flyers/03-ziektekosten.jpg" width="1122" height="1402" alt="Ziektekostenverzekering via Inderson Insurance Brokers N.V."><span class="sheen"></span>
-    <button class="cta" data-open="ziektekostenverzekering"><svg><use href="#i-health"/></svg><span>Aanvraag</span><strong>Ziektekosten&shy;verzekering</strong><em>Start →</em></button></div>
+  <div class="slide" inert>
+   <div class="frame"><img data-src="assets/slides/03-ziektekosten.jpg" width="2060" height="763" alt="Zorgeloos genieten begint met goede zorg. – Inderson Insurance Brokers N.V."><span class="sheen"></span></div>
   </div>
 
-  <div class="slide" data-chip="2" inert>
-   <img class="bg" data-src="assets/flyers/bg-04.jpg" alt="">
-   <div class="frame" style="--w:1122;--h:1402"><img data-src="assets/flyers/04-sor.jpg" width="1122" height="1402" alt="SOR-verzekering (Surinaamse Ongevallenregeling) via Inderson Insurance Brokers N.V."><span class="sheen"></span>
-    <button class="cta" data-open="sor"><svg><use href="#i-sor"/></svg><span>Aanvraag SOR</span><strong>Surinaamse Ongevallen&shy;regeling</strong><em>Start →</em></button></div>
+  <div class="slide" inert>
+   <div class="frame"><img data-src="assets/slides/04-nieuwjaar.jpg" width="2060" height="763" alt="The Best Wishes For 2027 – Inderson Insurance Brokers N.V."><span class="sheen"></span></div>
   </div>
 
-  <div class="slide" data-chip="3" inert>
-   <img class="bg" data-src="assets/flyers/bg-05.jpg" alt="">
-   <div class="frame" style="--w:1086;--h:1448"><img data-src="assets/flyers/05-reis.jpg" width="1086" height="1448" alt="Reisverzekering via Inderson Insurance Brokers N.V."><span class="sheen"></span>
-    <button class="cta" data-open="reisverzekering"><svg><use href="#i-travel"/></svg><span>Aanvraag</span><strong>Reis&shy;verzekering</strong><em>Start →</em></button></div>
-  </div>
-
-  <div class="slide" data-chip="4" inert>
-   <img class="bg" data-src="assets/flyers/bg-06.jpg" alt="">
-   <div class="frame" style="--w:1448;--h:1086"><img data-src="assets/flyers/06-brand.jpg" width="1448" height="1086" alt="Brandverzekering via Inderson Insurance Brokers N.V."><span class="sheen"></span>
-    <button class="cta" data-open="brandverzekering"><svg><use href="#i-fire"/></svg><span>Aanvraag</span><strong>Brand&shy;verzekering</strong><em>Start →</em></button></div>
-  </div>
-
-  <div class="slide" data-chip="5" inert>
-   <img class="bg" data-src="assets/flyers/bg-07.jpg" alt="">
-   <div class="frame" style="--w:1254;--h:1254"><img data-src="assets/flyers/07-wam.jpg" width="1254" height="1254" alt="WAM-verzekering via Inderson Insurance Brokers N.V."><span class="sheen"></span>
-    <button class="cta" data-open="wam"><svg><use href="#i-car"/></svg><span>Aanvraag</span><strong>WAM-verzekering</strong><em>Start →</em></button></div>
-  </div>
-
-  <div class="slide" data-chip="6" inert>
-   <img class="bg" data-src="assets/flyers/bg-08.jpg" alt="">
-   <div class="frame" style="--w:1536;--h:1024"><img data-src="assets/flyers/08-car.jpg" width="1536" height="1024" alt="Construction All Risk Insurance via Inderson Insurance Brokers N.V."><span class="sheen"></span>
-    <button class="cta" data-open="car"><svg><use href="#i-build"/></svg><span>Aanvraag</span><strong>Construction All Risk</strong><em>Start →</em></button></div>
-  </div>
-
-  <div class="slide" data-chip="7" inert>
-   <img class="bg" data-src="assets/flyers/bg-09.jpg" alt="">
-   <div class="frame" style="--w:1254;--h:1254"><img data-src="assets/flyers/09-goederentransport.jpg" width="1254" height="1254" alt="Goederentransportverzekering via Inderson Insurance Brokers N.V."><span class="sheen"></span>
-    <button class="cta" data-open="goederentransport"><svg><use href="#i-box"/></svg><span>Aanvraag</span><strong>Goederen&shy;transport&shy;verzekering</strong><em>Start →</em></button></div>
-  </div>
-
-  <div class="slide" data-chip="8" inert>
-   <img class="bg" data-src="assets/flyers/bg-10.jpg" alt="">
-   <div class="frame" style="--w:1536;--h:1024"><img data-src="assets/flyers/10-geldtransport.jpg" width="1536" height="1024" alt="Geldtransportverzekering via Inderson Insurance Brokers N.V."><span class="sheen"></span>
-    <button class="cta left" data-open="geldtransport"><svg><use href="#i-cash"/></svg><span>Aanvraag</span><strong>Geld&shy;transport&shy;verzekering</strong><em>Start →</em></button></div>
-  </div>
-
-  <div class="slide" data-chip="9" inert>
-   <img class="bg" data-src="assets/flyers/bg-11.jpg" alt="">
-   <div class="frame" style="--w:1086;--h:1448"><img data-src="assets/flyers/11-bestuurdersaansprakelijkheid.jpg" width="1086" height="1448" alt="Bestuurdersaansprakelijkheidsverzekering via Inderson Insurance Brokers N.V."><span class="sheen"></span>
-    <button class="cta" data-open="bestuurdersaansprakelijkheid"><svg><use href="#i-board"/></svg><span>Aanvraag</span><strong>Bestuurders&shy;aansprakelijk&shy;heids&shy;verzekering</strong><em>Start →</em></button></div>
-  </div>
-
-  <button class="arrow prev" id="prev" aria-label="Vorige flyer"><svg><use href="#i-left"/></svg></button>
-  <button class="arrow next" id="next" aria-label="Volgende flyer"><svg><use href="#i-right"/></svg></button>
+  <button class="arrow prev" id="prev" aria-label="Vorige foto"><svg><use href="#i-left"/></svg></button>
+  <button class="arrow next" id="next" aria-label="Volgende foto"><svg><use href="#i-right"/></svg></button>
   <button class="pp" id="pp" aria-label="Wisselen pauzeren"><svg><use href="#i-pause"/></svg></button>
   <div class="prog" aria-hidden="true"><i id="prog"></i></div>
  </div>
 
- <div class="rail" id="rail" role="group" aria-label="Kies een verzekering">
-  <button data-go="0" aria-current="true">Inderson</button>
-  <button data-go="2">Ziektekosten</button>
-  <button data-go="3">SOR</button>
-  <button data-go="4">Reis</button>
-  <button data-go="5">Brand</button>
-  <button data-go="6">WAM</button>
-  <button data-go="7">Construction All Risk</button>
-  <button data-go="8">Goederentransport</button>
-  <button data-go="9">Geldtransport</button>
-  <button data-go="10">Bestuurdersaansprakelijkheid</button>
- </div>
-
  <div class="contact-row">
+  <a class="btn b-white" href="https://inderson.digital" target="_blank" rel="noopener"><svg><use href="#i-sor"/></svg>Sluit hier je verzekering af</a>
   <a class="btn b-wa" href="https://wa.me/5978944422" target="_blank" rel="noopener"><svg><use href="#i-wa"/></svg>WhatsApp</a>
   <a class="btn b-line" href="mailto:info@indersoninsurancebrokers.com"><svg><use href="#i-mail"/></svg>E-mail</a>
   <small>Neem contact met ons op: (+597) 89 444 22 · info@indersoninsurancebrokers.com</small>
@@ -390,7 +319,7 @@ nav a:hover{background:var(--soft)}
      <a class="btn b-navy" href="mailto:info@indersoninsurancebrokers.com"><svg><use href="#i-mail"/></svg>E-mail</a>
     </div>
    </div>
-   <div class="qr"><img src="assets/whatsapp-qr.png" alt="QR-code om Inderson Insurance Brokers te WhatsAppen" width="314" height="313" loading="lazy"><p>Scan om ons te WhatsAppen</p></div>
+   <div class="qr"><img src="assets/whatsapp-qr-iib.png" alt="QR-code om Inderson Insurance Brokers te WhatsAppen" width="314" height="313" loading="lazy"><p>Scan om ons te WhatsAppen</p></div>
   </div>
  </div>
 </section>
@@ -398,13 +327,14 @@ nav a:hover{background:var(--soft)}
 
 <style>
 footer{background:var(--navy);color:#d5e1ee}
-.fgrid{display:grid;grid-template-columns:1.1fr 1fr .9fr 1fr;gap:36px;padding:64px max(5vw,18px) 40px;max-width:1340px;margin:0 auto}
+.fgrid{display:grid;grid-template-columns:1fr 1.2fr .8fr 1fr;gap:36px;padding:64px max(5vw,18px) 40px;max-width:1340px;margin:0 auto}
 footer h4{font:700 16px "Red Hat Display",system-ui,sans-serif;color:#fff;margin:0 0 14px}
 footer ul{list-style:none;margin:0;padding:0}footer li{margin-bottom:8px}
 footer a{text-decoration:none}footer a:hover{text-decoration:underline}
-.fbrand{width:164px}
-.fbrand img{width:100%;height:auto;display:block}
-.slogan{display:block;width:100%;height:auto;margin-top:16px;fill:#fff}
+.fbrand{display:flex;flex-direction:column;align-items:center;width:fit-content;max-width:100%;text-align:center}
+.fbrand img{width:164px;height:auto;display:block}
+.slogan{margin:14px 0 0;max-width:none;font:600 9px/1.5 'Montserrat',system-ui,sans-serif;letter-spacing:.13em;color:#fff}
+.slogan span{white-space:nowrap}
 .social{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;padding:26px max(5vw,18px);border-top:1px solid #ffffff22}
 .social a{width:46px;height:46px;border-radius:50%;border:1px solid #ffffff40;display:grid;place-items:center;color:#fff;transition:background .2s}
 .social a:hover{background:#ffffff1f}.social svg{width:20px;height:20px}
@@ -420,8 +350,8 @@ footer a{text-decoration:none}footer a:hover{text-decoration:underline}
 <footer>
  <div class="fgrid">
   <div class="fbrand">
-   <img src="assets/logo-white.png" alt="Inderson Insurance Brokers N.V." width="508" height="520" loading="lazy">
-   <svg class="slogan" viewBox="0 0 300 78" role="img" aria-label="A Tower of Strength. A Foundation of Trust."><g font-family="'Cormorant Garamond',Georgia,serif" font-style="italic" font-weight="600" font-size="31"><text x="0" y="28" textLength="300" lengthAdjust="spacingAndGlyphs">A Tower of Strength.</text><text x="0" y="68" textLength="300" lengthAdjust="spacingAndGlyphs">A Foundation of Trust.</text></g></svg>
+   <img src="assets/logo-inderson-wit.png" alt="Inderson Insurance Brokers N.V." width="640" height="640" loading="lazy">
+   <p class="slogan"><span>A Tower of Strength.</span> <span>A Foundation of Trust.</span></p>
   </div>
   <div>
    <h4>Contact</h4>
@@ -459,7 +389,7 @@ footer a{text-decoration:none}footer a:hover{text-decoration:underline}
   <a href="https://www.instagram.com/indersoninsurancebrokers/" target="_blank" rel="noopener" aria-label="Instagram"><svg><use href="#i-ig"/></svg></a>
  </div>
  <div class="legal">
-  <span class="made">© 2026 Inderson Insurance Brokers N.V. | Created by <a href="https://www.facebook.com/profile.php?id=61596706709611" target="_blank" rel="noopener" aria-label="AppSolute"><img src="assets/appsolute.png" alt="AppSolute" width="591" height="161" loading="lazy"></a></span>
+  <span class="made">© 2026 Inderson Insurance Brokers N.V. | Created by <a href="https://www.facebook.com/profile.php?id=61596706709611" target="_blank" rel="noopener" aria-label="AppSolute op Facebook"><img src="assets/appsolute-logo.png" alt="AppSolute" width="1518" height="339" loading="lazy"></a></span>
   <nav aria-label="Juridisch"><a href="#privacy">Privacyverklaring</a><a href="#disclaimer">Disclaimer</a></nav>
  </div>
 </footer>
@@ -615,16 +545,14 @@ const formDlg=$('#formDlg'),wamDlg=$('#wamDlg'),conDlg=$('#conDlg'),legalDlg=$('
 const dialogs=[formDlg,wamDlg,conDlg,legalDlg];
 const anyOpen=()=>dialogs.some(d=>d.open);
 
-/* ===== Pagina 1: flyers wisselen om de 3 seconden ===== */
-const slides=$$('.slide'),chips=$$('#rail button'),prog=$('#prog'),pp=$('#pp'),rail=$('#rail');
-const STEP=3000;let cur=0,timer=null,userPaused=false,hover=false;
+/* ===== Pagina 1: foto's wisselen om de 4 seconden ===== */
+const slides=$$('.slide'),prog=$('#prog'),pp=$('#pp');
+const STEP=4000;let cur=0,timer=null,userPaused=false,hover=false;
 function load(s){s.querySelectorAll('img[data-src]').forEach(i=>{i.src=i.dataset.src;i.removeAttribute('data-src')})}
 function show(n){
  n=(n+slides.length)%slides.length;load(slides[n]);load(slides[(n+1)%slides.length]);
  slides.forEach((s,i)=>{s.classList.toggle('on',i===n);s.inert=i!==n});
- cur=n;const c=slides[n].dataset.chip;
- chips.forEach((b,i)=>{const on=String(i)===c;b.setAttribute('aria-current',on);
-  if(on)rail.scrollTo({left:b.offsetLeft-rail.clientWidth/2+b.clientWidth/2,behavior:'smooth'})});
+ cur=n;
  schedule();
 }
 function schedule(){
@@ -635,7 +563,6 @@ function schedule(){
 }
 $('#next').addEventListener('click',()=>show(cur+1));
 $('#prev').addEventListener('click',()=>show(cur-1));
-chips.forEach(b=>b.addEventListener('click',()=>show(+b.dataset.go)));
 pp.addEventListener('click',()=>{userPaused=!userPaused;pp.innerHTML='<svg><use href="#i-'+(userPaused?'play':'pause')+'"/></svg>';pp.setAttribute('aria-label',userPaused?'Wisselen hervatten':'Wisselen pauzeren');schedule()});
 $('#stage').addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(cur+1);if(e.key==='ArrowLeft')show(cur-1)});
 $$('.cta').forEach(b=>{b.addEventListener('pointerenter',()=>{hover=true;schedule()});b.addEventListener('pointerleave',()=>{hover=false;schedule()});

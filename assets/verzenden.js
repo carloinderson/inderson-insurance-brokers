@@ -54,6 +54,7 @@
           honey: D._honey || '',
           whatsappOptIn: waConsent(),
           fields: fields,
+          sor: code === 'SOR' && D._sor ? D._sor : undefined,
           attachments: attachments
         });
       });

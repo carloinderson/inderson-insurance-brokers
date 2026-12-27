@@ -58,4 +58,20 @@ dialog::backdrop{background:rgba(0,17,34,.6)}
 .log th{background:#f4f7fa;font-size:.85rem}
 .files a{display:inline-block;margin:0 8px 8px 0;padding:8px 12px;background:#eaf0f6;border-radius:8px;color:var(--navy);font-weight:600}
 .history{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-@media(max-width:760px){.toolbar,.row,.meta{grid-template-columns:1fr}.row{gap:4px}}
+.badge.deels_verwerkt{background:#ffe2c7}.badge.afgehandeld{background:#d7f5df}
+.toolbar.two{grid-template-columns:1fr 220px}
+.modes{display:flex;gap:8px;margin:0 0 16px;flex-wrap:wrap}
+.modes button{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+.modes button[aria-pressed=true]{background:var(--navy);color:#fff}
+button.danger{background:var(--red)}
+.row.compact{grid-template-columns:1.4fr 1fr auto;padding:10px 14px}
+.scroll{overflow-x:auto}
+.klasse{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.klasse select,.decide select{max-width:300px;padding:7px 9px}
+.klasse button{padding:7px 12px}
+.mutation{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;background:#f4f7fa;border-left:4px solid #c9a227;border-radius:9px;padding:14px;margin:0 0 10px;overflow-wrap:anywhere}
+.mutation.goedgekeurd{border-left-color:#17663a}.mutation.afgewezen{border-left-color:var(--red)}
+.decide{display:grid;gap:8px;align-content:start}
+.decide .line{display:flex;gap:8px;flex-wrap:wrap}
+.statusbox input:not([type=checkbox]){flex:1;min-width:200px}
+@media(max-width:760px){.toolbar,.toolbar.two,.row,.row.compact,.meta,.mutation{grid-template-columns:1fr}.row{gap:4px}}

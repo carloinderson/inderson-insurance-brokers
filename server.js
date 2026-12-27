@@ -11,6 +11,9 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as db from './src/db.js';
+import { createSorRouter, initSor, registerPending, validateSorApplication, sorEnabled, sorMode, sorHost } from './src/sor.js';
+import { createSorAdminRouter } from './src/sor-admin.js';
+import { realDelivery, testRecipients } from './src/mail-policy.js';
 import { issueCode, verifyCode, setSession, logout, requireAdmin, adminList, roleFor } from './src/auth.js';
 import { configured as whatsappConfigured, sendTemplate, normalizePhone } from './src/whatsapp.js';
 
@@ -42,6 +45,9 @@ const ATTACH_TYPES = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif|gif))$/
 
 fs.mkdirSync(CFG.dataDir, { recursive: true });
 const mailConfigured = () => Boolean(CFG.resendKey) && !CFG.dryRun;
+/* Proefmodus met goedgekeurde testadressen: alleen die adressen krijgen echte e-mail (zie src/mail-policy.js). */
+const deliversFor = msg => realDelivery({ dryRun: CFG.dryRun, key: CFG.resendKey }, msg);
+const testMail = () => CFG.dryRun && Boolean(CFG.resendKey) && testRecipients.size > 0;
 if (!mailConfigured()) console.warn('LET OP: RESEND_API_KEY ontbreekt; aanvragen worden wel opgeslagen maar niet gemaild.');
 
 /* ---------- referentienummers ---------- */
@@ -103,7 +109,7 @@ ${intro ? `<p style="margin:0 0 16px">${esc(intro)}</p>` : ''}
 }
 
 async function sendMail(msg) {
-  if (CFG.dryRun) {
+  if (CFG.dryRun && !deliversFor(msg)) {
     const dir = path.join(CFG.dataDir, 'outbox'); fs.mkdirSync(dir, { recursive: true });
     const f = path.join(dir, `${Date.now()}-${Math.random().toString(36).slice(2, 7)}.json`);
     fs.writeFileSync(f, JSON.stringify({ ...msg, attachments: (msg.attachments || []).map(a => ({ filename: a.filename, bytes: Buffer.from(a.content, 'base64').length })) }, null, 1));
@@ -130,8 +136,8 @@ async function sendMail(msg) {
    het resultaat is per dossier zichtbaar in het beheerportaal. */
 async function mailLogged(applicationId, kind, msg) {
   const recipient = msg.to.join(', ');
-  if (!mailConfigured()) {
-    await db.logMessage({ applicationId, channel: 'email', recipient, template: kind, status: 'niet ingesteld', error: 'RESEND_API_KEY ontbreekt' });
+  if (!mailConfigured() && !deliversFor(msg)) {
+    await db.logMessage({ applicationId, channel: 'email', recipient, template: kind, status: CFG.dryRun ? 'proef (niet verzonden)' : 'niet ingesteld', error: CFG.dryRun ? null : 'RESEND_API_KEY ontbreekt' });
     return false;
   }
   try {
@@ -189,8 +195,16 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use((req, res, next) => {
-  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'SAMEORIGIN' });
-  if (req.path.startsWith('/api/') || req.path.startsWith('/beheer')) res.set('Cache-Control', 'no-store');
+  const admin = req.path.startsWith('/beheer'), api = req.path.startsWith('/api/');
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': admin || api ? 'DENY' : 'SAMEORIGIN',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+    /* Beheerportaal en API: uitsluitend eigen bestanden, geen insluiting op andere sites. De openbare pagina's gebruiken
+       inline scripts en externe lettertypen; daar worden alleen insluiting, <base> en plug-ins beperkt. */
+    'Content-Security-Policy': api ? "default-src 'none'; frame-ancestors 'none'"
+      : admin ? "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+      : "object-src 'none'; base-uri 'self'; frame-ancestors 'self'" });
+  if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000');
+  if (req.path.startsWith('/api/') || req.path.startsWith('/beheer') || (sorEnabled && (/^\/formulieren\/sor(?:-mutatie)?(?:\.html)?$/.test(req.path) || req.path === '/assets/verzenden.js'))) res.set('Cache-Control', 'no-store');
   if (req.path.startsWith('/beheer') || req.path.startsWith('/api/')) res.set('X-Robots-Tag', 'noindex, nofollow');
   next();
 });
@@ -198,10 +212,12 @@ app.use((req, res, next) => {
 app.get('/api/status', (req, res) => res.json({
   ok: true,
   database: !db.enabled ? 'uit' : db.isReady() ? 'ok' : 'geen verbinding',
-  mail: CFG.dryRun ? 'proef' : (CFG.resendKey ? 'resend' : 'niet ingesteld'),
+  databaseTls: db.tlsVersion() || 'uit',
+  mail: CFG.dryRun ? (testMail() ? 'proef + testadressen' : 'proef') : (CFG.resendKey ? 'resend' : 'niet ingesteld'),
   whatsapp: whatsappConfigured() ? 'aan' : 'uit',
 }));
 
+app.use('/api/sor',createSorRouter({pool:db.pool,isReady:db.isReady,sendMail,from:CFG.from}));
 app.post('/api/referentie', express.json({ limit: '2kb' }), async (req, res) => {
   if (limited(req.ip, 'ref', 40, 600e3)) return res.status(429).json({ ok: false, error: 'Te veel verzoeken. Probeer het over enkele minuten opnieuw.' });
   const code = String(req.body?.code || '');
@@ -247,6 +263,13 @@ app.post('/api/aanvraag', express.json({ limit: '16mb' }), async (req, res) => {
   const replyTo = EMAIL_RE.test(String(b.replyTo || '').trim()) ? String(b.replyTo).trim() : '';
   const subject = oneLine(b.subject, 200) || `${FORMS[code]} ${ref}`;
   const applicant = findApplicant(fields, subject, replyTo);
+  let sorData=null;
+  /* Productie: een aanvraag vanaf een nog niet ververste (oude) formulierpagina bevat geen gestructureerde lijst.
+     Die aanvraag wordt gewoon aangenomen en door kantoor verwerkt; alleen de registerkoppeling ontbreekt dan. */
+  if(code==='SOR'&&sorEnabled&&!(sorMode==='productie'&&b.sor===undefined)){
+    try { sorData=validateSorApplication(b.sor,applicant.email); if(!db.isReady()) throw Error('database'); await initSor(db.pool); }
+    catch(e){return fail(e.status||503,e.status?e.message:'Het SOR-register is tijdelijk niet bereikbaar.');}
+  }
   const whatsappOptIn = whatsappConfigured() && b.whatsappOptIn === true && Boolean(applicant.phone);
 
   /* 1. Opslaan. Pas als de aanvraag veilig in de database staat, krijgt de klant een bevestiging. */
@@ -263,7 +286,7 @@ app.post('/api/aanvraag', express.json({ limit: '16mb' }), async (req, res) => {
         fs.writeFileSync(storagePath, bytes, { mode: 0o600 });
         files.push({ filename: a.filename, type: a.type, bytes: bytes.length, path: storagePath });
       }
-      const saved = await db.createApplication({ id, reference: ref, code, product: FORMS[code], ...applicant, fields, whatsappOptIn }, files);
+      const saved = await db.createApplication({ id, reference: ref, code, product: FORMS[code], ...applicant, fields, whatsappOptIn, afterCreate: sorData ? (client,applicationId) => registerPending(client,applicationId,sorData) : undefined }, files);
       if (saved.duplicate) { /* dezelfde aanvraag kwam al binnen (dubbele klik of herhaalde verzending) */
         fs.rmSync(uploadDir, { recursive: true, force: true });
         if (saved.same) return res.json({ ok: true, ref });
@@ -319,19 +342,25 @@ app.post('/api/admin/login/start', express.json({ limit: '2kb' }), async (req, r
   try {
     if (limited(req.ip, 'login', 6, 600e3)) return res.status(429).json({ ok: false, error: 'Te veel pogingen. Probeer het over tien minuten opnieuw.' });
     const email = String(req.body?.email || '').trim().toLowerCase();
-    if (!mailConfigured()) return res.status(503).json({ ok: false, error: 'Inloggen is tijdelijk niet beschikbaar. Neem contact op met de beheerder.' });
+    /* Uitsluitend op de geïsoleerde testomgeving (fictieve gegevens, proefmodus): de code wordt niet gemaild maar
+       staat in de Render-logs van de stagingdienst. In productie blijft een werkende e-mailkoppeling verplicht. */
+    const stagingLogin = sorMode === 'test' && CFG.dryRun && req.hostname === sorHost;
+    if (!mailConfigured() && !stagingLogin) return res.status(503).json({ ok: false, error: 'Inloggen is tijdelijk niet beschikbaar. Neem contact op met de beheerder.' });
+    let realCode = false;
     if (limited(email, 'login-account', 3, 600e3)) return res.status(429).json({ ok: false, error: 'Te veel pogingen. Probeer het over tien minuten opnieuw.' });
     try {
       await issueCode(email, async (to, code) => {
         const m = renderMail({ title: 'Uw beveiligingscode', intro: `Uw code is ${code}. De code is 10 minuten geldig. Heeft u deze code niet aangevraagd, dan kunt u dit bericht negeren.`, fields: [['Code', code], ['Aanmelding', 'Inderson beheerportaal']], attachments: [] });
-        await sendMail({ from: CFG.from, to: [to], subject: 'Beveiligingscode Inderson beheerportaal', html: m.html, text: m.text });
+        const sent = await sendMail({ from: CFG.from, to: [to], subject: 'Beveiligingscode Inderson beheerportaal', html: m.html, text: m.text });
+        if (sent?.id !== 'proef') realCode = true; /* echt gemaild: de code komt dan niet in de logs */
+        else if (stagingLogin) console.info('[BEHEER PROEFCODE] ' + to + ' code ' + code + ' (10 min; geen echte e-mail)');
       });
     } catch (e) {
       console.error('Inlogcode verzenden mislukt');
       return res.status(502).json({ ok: false, error: 'De code kon niet worden gemaild. Probeer het later opnieuw.' });
     }
     /* Het antwoord is voor ieder adres gelijk, zodat niet te achterhalen is welke adressen beheerder zijn. */
-    res.json({ ok: true, kanaal: 'email' });
+    res.json({ ok: true, kanaal: stagingLogin && !realCode ? 'proef' : 'email' });
   } catch (e) { next(e); }
 });
 app.post('/api/admin/login/verify', express.json({ limit: '2kb' }), async (req, res, next) => {
@@ -351,7 +380,7 @@ app.post('/api/admin/login/verify', express.json({ limit: '2kb' }), async (req, 
 app.post('/api/admin/logout', requireAdmin(async (req, res) => { await logout(req, res); await db.audit(req.adminEmail, 'afgemeld', { ip: req.ip }); res.json({ ok: true }); }));
 app.get('/api/admin/me', requireAdmin(async (req, res) => res.json({
   ok: true, email: req.adminEmail, rol: req.adminRole, beheerders: adminList().length,
-  mail: mailConfigured(), whatsapp: whatsappConfigured(),
+  mail: mailConfigured(), whatsapp: whatsappConfigured(), sor: sorEnabled && req.hostname === sorHost, proef: CFG.dryRun,
 })));
 app.get('/api/admin/applications', requireAdmin(async (req, res) => res.json({
   ok: true,
@@ -472,6 +501,8 @@ app.get('/api/admin/management', requireAdmin(async (req, res) => {
   `, [days, includeTests]);
   res.json({ ok: true, period: String(req.query.period || '30'), includeTests, generatedAt: new Date().toISOString(), ...rows[0].metrics });
 }, ['administrator']));
+/* SOR-beheerportaal: actief in de testomgeving en in productie zodra SOR daar uitdrukkelijk is ingeschakeld (zie src/sor.js). */
+app.use('/api/admin/sor', createSorAdminRouter({ pool: db.pool, isReady: db.isReady, guard: requireAdmin, sendMail, from: CFG.from, audit: db.audit, logMessage: db.logMessage }));
 app.get('/api/admin/audit', requireAdmin(async (req, res) => res.json({ ok: true, items: await db.listAudit(req.query.limit) }), ['administrator', 'auditor']));
 app.use('/api/webhooks/whatsapp',
     createWhatsAppWebhookRouter({

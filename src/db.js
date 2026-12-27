@@ -1,6 +1,7 @@
 import { createStatusStore } from './whatsapp-status-store.js';
 /* Databaselaag (PostgreSQL) voor aanvragen, bijlagen, statushistorie, beheerdersessies en logboeken. */
 import pg from 'pg';
+import tls from 'node:tls';
 import crypto from 'node:crypto';
 
 const { Pool } = pg;
@@ -16,7 +17,9 @@ function resolveUrl() {
     const u = new URL(raw);
     const suffix = (process.env.DB_HOST_SUFFIX || '').trim();
     if (suffix && !u.hostname.includes('.') && u.hostname !== 'localhost') u.hostname += suffix.startsWith('.') ? suffix : '.' + suffix;
-    const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(u.hostname);
+    const stagingPrivate = process.env.SOR_STAGING_ENABLED === '1' && process.env.MAIL_DRY_RUN === '1' && u.hostname === 'dpg-dco4fhcs728c73fvnnk0-a' && u.pathname === '/iib_sor_staging_db_20261226';
+    const local = stagingPrivate || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(u.hostname);
+    if (stagingPrivate) for (const k of ['sslmode','sslcert','sslkey','sslrootcert','ssl']) u.searchParams.delete(k);
     // Laat de expliciete TLS-configuratie niet door URL-opties overschrijven.
     if (!local) for (const k of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'ssl']) u.searchParams.delete(k);
     return { url: u.toString(), local };
@@ -31,9 +34,18 @@ let ready = false;
 export const isReady = () => ready;
 let whatsappStatusStore = null;
 export const getWhatsAppStatusStore = () => whatsappStatusStore;
+/* DB_TLS_SERVERNAME: versleutelde verbinding met certificaatcontrole, ook via het private Render-netwerk. Het interne
+   adres (bv. "dpg-xxxx-a") staat niet in het certificaat; daarom wordt het certificaat gecontroleerd tegen de hier
+   opgegeven officiële Render-naam van dezelfde database. Zonder geldig certificaat komt er géén verbinding tot stand. */
+const tlsName = (process.env.DB_TLS_SERVERNAME || '').trim().toLowerCase();
+if (tlsName && !/^dpg-[a-z0-9]+-a\.[a-z]+-postgres\.render\.com$/.test(tlsName)) throw new Error('DB_TLS_SERVERNAME is ongeldig');
+const ssl = tlsName ? { rejectUnauthorized: true, checkServerIdentity: (_host, cert) => tls.checkServerIdentity(tlsName, cert) }
+  : local ? false : { rejectUnauthorized: true };
 export const pool = enabled
-  ? new Pool({ connectionString: url, ssl: local ? false : { rejectUnauthorized: true }, max: 8, idleTimeoutMillis: 60000, connectionTimeoutMillis: 15000 })
+  ? new Pool({ connectionString: url, ssl, max: 8, idleTimeoutMillis: 60000, connectionTimeoutMillis: 15000 })
   : null;
+let tlsSeen = '';
+export const tlsVersion = () => tlsSeen;
 if (pool) pool.on('error', e => console.error('database (verbinding verbroken):', e.message));
 
 const SCHEMA = `
@@ -89,6 +101,7 @@ export async function migrate() {
   if (!enabled) return;
   await pool.query(SCHEMA);
   await pool.query(`delete from admin_sessions where expires_at < now(); delete from login_codes where expires_at < now() - interval '1 day'`);
+  try { tlsSeen = (await pool.query('select version from pg_stat_ssl where pid=pg_backend_pid() and ssl')).rows[0]?.version || ''; } catch { tlsSeen = ''; }
   ready = true;
 
     try {
@@ -157,6 +170,7 @@ export async function createApplication(data, files = []) {
       await client.query(`insert into application_files(id,application_id,filename,mime_type,byte_size,storage_path) values($1,$2,$3,$4,$5,$6)`,
         [crypto.randomUUID(), id, f.filename, f.type, f.bytes, f.path]);
     }
+    if (typeof data.afterCreate === 'function') await data.afterCreate(client,id);
     await client.query('commit');
     return { id, duplicate: false };
   } catch (e) {

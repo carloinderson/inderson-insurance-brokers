@@ -28,9 +28,12 @@ function showDash(me) {
   $('#export').hidden = userRole !== 'administrator';
   $('#trashOps').hidden = userRole !== 'administrator';
   $('#tabAudit').hidden = userRole === 'medewerker';
+  $('#tabSor').hidden = !me.sor;
+  $('#sorTestNotice').hidden = !(me.sor && me.proef);
   resetInactivity();
   const notes = [];
-  if (!me.mail) notes.push('E-mail is nog niet ingesteld: aanvragen worden opgeslagen, maar kantoor en klant krijgen nog geen e-mail. Vul RESEND_API_KEY in op Render.');
+  if (me.sor && me.proef) notes.push('Testomgeving in proefmodus: er worden geen echte e-mails verzonden.');
+  else if (!me.mail) notes.push('E-mail is nog niet ingesteld: aanvragen worden opgeslagen, maar kantoor en klant krijgen nog geen e-mail. Vul RESEND_API_KEY in op Render.');
   if (!me.whatsapp) notes.push('WhatsApp is nog niet gekoppeld: klanten die toestemming geven krijgen nog geen WhatsApp-bericht.');
   $('#notices').innerHTML = notes.map(n => `<p class="notice">${esc(n)}</p>`).join('');
   load();
@@ -42,7 +45,7 @@ async function requestCode() {
     const j = await api('login/start', { method: 'POST', body: JSON.stringify({ email: loginEmail }) });
     $('#emailForm').hidden = true; $('#codeForm').hidden = false; $('#code').value = ''; $('#code').focus();
     msg.className = 'msg ok';
-    msg.textContent = 'Als dit adres geregistreerd is, is de code per e-mail verzonden. De code is 10 minuten geldig.';
+    msg.textContent = j.kanaal === 'proef' ? 'Testomgeving: er wordt geen e-mail verzonden. Als dit adres geregistreerd is, staat de code in de Render-logs van de stagingdienst ([BEHEER PROEFCODE]). De code is 10 minuten geldig.' : 'Als dit adres geregistreerd is, is de code per e-mail verzonden. De code is 10 minuten geldig.';
   } catch (x) { msg.textContent = x.message; }
 }
 $('#emailForm').onsubmit = e => { e.preventDefault(); requestCode(); };
@@ -127,6 +130,7 @@ async function openDetail(id) {
   let item;
   try { ({ item } = await api('applications/' + id)); } catch (x) { alertInline(x.message); return; }
   const fields = Array.isArray(item.fields) ? item.fields : [];
+  $('#detailBody').onclick = null;
   $('#detailBody').innerHTML = `<div class="detail">
     <h1>${esc(item.reference)}</h1>
     <p>${esc(item.product)} · ontvangen ${when(item.created_at)}</p>
@@ -221,13 +225,14 @@ $('#mgPeriod').onchange=loadManagement;
 $('#mgTests').onchange=loadManagement;
 function tab(name) {
   if(name==='management' && userRole!=='administrator') return;
-  for(const [n,id,view] of [['apps','tabApps','appsView'],['audit','tabAudit','auditView'],['management','tabManagement','managementView']]){
+  for(const [n,id,view] of [['apps','tabApps','appsView'],['sor','tabSor','sorView'],['audit','tabAudit','auditView'],['management','tabManagement','managementView']]){
     $('#'+id).setAttribute('aria-selected',String(n===name)); $('#'+view).hidden=n!==name;
   }
-  if(name==='audit')loadAudit(); else if(name==='management')loadManagement(); else load();
+  if(name==='audit')loadAudit(); else if(name==='management')loadManagement(); else if(name==='sor')sorSwitch(sorMode); else load();
 }
 $('#tabApps').onclick=()=>tab('apps');
 $('#tabAudit').onclick=()=>tab('audit');
+$('#tabSor').onclick=()=>tab('sor');
 $('#tabManagement').onclick=()=>tab('management');
 
 boot();

@@ -33,6 +33,7 @@
   <div id="notices"></div>
   <div class="tabs" role="tablist">
    <button role="tab" id="tabApps" aria-selected="true">Aanvragen</button>
+   <button role="tab" id="tabSor" aria-selected="false" hidden>SOR</button>
    <button role="tab" id="tabAudit" aria-selected="false">Logboek</button>
   </div>
   <div id="appsView">
@@ -48,6 +49,19 @@
    </div>
    <div id="list" class="list"></div>
   </div>
+  <div id="sorView" hidden>
+   <p class="notice" id="sorTestNotice" hidden>Testomgeving: het SOR-register bevat uitsluitend fictieve gegevens. E-mails worden in proefmodus verwerkt en niet werkelijk verzonden.</p>
+   <div class="modes" id="sorModes">
+    <button type="button" data-sor-mode="mutaties" aria-pressed="true">Mutaties</button>
+    <button type="button" data-sor-mode="polissen" aria-pressed="false">Polissen en werkgevers</button>
+   </div>
+   <div class="counts" id="sorCounts"></div>
+   <div class="toolbar two">
+    <input id="sorSearch" type="search" aria-label="Zoeken in SOR">
+    <select id="sorFilter" aria-label="Status"></select>
+   </div>
+   <div id="sorList" class="list"></div>
+  </div>
   <div id="auditView" hidden>
    <p class="muted">Wie heeft wanneer wat gedaan: aanmeldingen, bekeken dossiers, gedownloade bijlagen, statuswijzigingen en exports.</p>
    <div id="audit" class="card flush"></div>
@@ -60,5 +74,6 @@
  </dialog>
 </main>
 <script src="app.js"></script>
+<script src="sor.js"></script>
 </body>
 </html>
